@@ -23,6 +23,19 @@ txt1 = input.text_area("", "Box 1 - NDX", group = grpP, tooltip = "In Q DATA: Tr
 txt2 = input.text_area("", "Box 2 - QQQ", group = grpP, tooltip = "In Q DATA: Copy QQQ. QQQ levels come converted to NQ points, so they draw on NQ / MNQ charts only.")
 txt3 = input.text_area("", "Box 3 - SPX", group = grpP, tooltip = "In Q DATA: Copy SPX. Draws on ES / MES charts only.")
 txt4 = input.text_area("", "Box 4 - any other Q DATA Pro copy", group = grpP, tooltip = "A spare box: any Q DATA Pro copy. It draws only on the charts its copy names.")
+use1 = input.bool(true, "Draw: Box 1", group = grpP, inline = "use", tooltip = "Switch a whole data source off without deleting its levels.")
+use2 = input.bool(true, "Box 2", group = grpP, inline = "use")
+use3 = input.bool(true, "Box 3", group = grpP, inline = "use")
+use4 = input.bool(true, "Box 4", group = grpP, inline = "use")
+
+// ---- 1b. Merging ----------------------------------------------------------------------------------------------------------
+grpM = "1b. Merge overlapping levels (NDX + QQQ and stacks)"
+mergeMode = input.string("All overlapping levels", "Merge", options = ["All overlapping levels", "Same kind across NDX / QQQ only", "Off"], group = grpM, tooltip = "All overlapping levels: anything that overlaps or sits within the merge distance becomes one zone (NDX and QQQ on the same price, or a wall + GEX strike + volume strike stacked together). Same kind only: an NDX level merges with the same kind of QQQ level (call wall with call wall...). Off: every level drawn on its own.")
+mergeGap  = input.float(0.0, "Merge levels closer than (points, 0 = auto)", minval = 0.0, step = 0.25, group = grpM, tooltip = "Auto: 0.02% of price, about 5 NQ points. 0.25 means only levels that really overlap.")
+mergeMax  = input.float(0.0, "Biggest merged zone (points, 0 = auto)", minval = 0.0, step = 0.25, group = grpM, tooltip = "A stack never grows taller than this, so a long chain of levels does not turn into one huge block. Auto: 0.12% of price, about 30 NQ points. Levels that sit inside one bigger zone (a GEX zone, a QQQ strike) still join it.")
+labMax    = input.int(4, "Names in a merged label", minval = 1, maxval = 10, group = grpM, tooltip = "The strongest levels are named first; the rest show as +N. Hover the label for every level in the stack.")
+markIn    = input.bool(true, "Mark each level inside a merged zone (short dotted line past the last candle)", group = grpM)
+srcOn     = input.bool(true, "Show the source in labels ([NDX], [QQQ], [NDX+QQQ])", group = grpM)
 
 // ---- 2. Layers ----------------------------------------------------------------------------------------------------------
 grpL = "2. Layers"
@@ -193,7 +206,24 @@ dayStart(int dataMs, bool globex) =>
     d = dayofmonth(dataMs, "America/New_York")
     globex ? timestamp("America/New_York", y, m, d, 18, 0) - 86400000 : timestamp("America/New_York", y, m, d, 9, 30)
 
-// ---- drawing ------------------------------------------------------------------------------------------------------------
+// ---- merging and drawing ------------------------------------------------------------------------------------------------
+// Every level that is switched on, from every box that is on and fits this chart, is gathered in one list and sorted by price.
+// Levels that overlap or sit closer than the merge distance become one zone (NDX + QQQ on the same price, or a wall, a GEX
+// strike and a volume strike stacked together): the zone covers them all, takes the color of its strongest level, and its label
+// says how many levels and which sources are in it.
+type Dz
+    float  lo
+    float  hi
+    float  mid
+    int    st
+    string lay
+    string rd
+    string lab
+    string tip
+    string src
+    color  col
+    int    pri
+
 var array<box>   bxs = array.new<box>()
 var array<line>  lns = array.new<line>()
 var array<label> lbs = array.new<label>()
@@ -203,15 +233,31 @@ plot(na, "Q DATA Pro", display = display.none)
 dark = theme == "Dark chart"
 sz = labSz == "Tiny" ? size.tiny : labSz == "Normal" ? size.normal : size.small
 
-drawBox(array<Zn> zs, array<box> bs, array<line> ls, array<label> lb, int barMs) =>
+layPri(string L) =>
+    switch L
+        "FL" => 10
+        "CW" => 9
+        "PW" => 9
+        "C0" => 8
+        "P0" => 8
+        "AS" => 7
+        "SZ" => 7
+        "GZ" => 6
+        "GS" => 5
+        "EM" => 5
+        "CH" => 4
+        "VA" => 4
+        "VH" => 4
+        "VR" => 3
+        => 1
+
+// Adds a box's drawable levels to out. Returns how many.
+gather(array<Zn> zs, string src, array<Dz> out) =>
     cut = gsCutOf(zs)
-    xR = time + extBars * barMs
-    xL = time + labOff * barMs
     autoH = minH > 0 ? minH : close * 0.00025
-    int drawn = 0
+    int n = 0
     for z in zs
         if layOn(z.lay, z.sg, cut) and z.mid > 0
-            col = layCol(z.lay, z.sg, z.rd)
             lo = z.lo
             hi = z.hi
             if isGex(z.lay) and gexH > 0
@@ -225,19 +271,81 @@ drawBox(array<Zn> zs, array<box> bs, array<line> ls, array<label> lb, int barMs)
                 st := dayStart(z.st, false)
             else if startAt == "Globex open (6 pm ET)"
                 st := dayStart(z.st, true)
-            st := math.min(st, time)
-            array.push(bs, box.new(st, hi, xR, lo, xloc = xloc.bar_time, border_color = color.new(col, 55), border_width = 1,
-                 bgcolor = color.new(col, fillT), border_style = (z.lay == "EM" or z.lay == "FL") ? line.style_dashed : line.style_solid))
-            if midLine
-                array.push(ls, line.new(st, z.mid, xR, z.mid, xloc = xloc.bar_time, color = color.new(col, 25),
-                     width = (z.lay == "FL" or z.lay == "CW" or z.lay == "PW") ? 2 : 1, style = z.lay == "EM" ? line.style_dashed : line.style_solid))
-            if labOn
-                rw = readWord(z.rd)
-                tx = z.lab + (labPx ? "  " + str.tostring(z.mid, "#,###.##") : "") + (labRd and rw != "" ? "  " + rw : "")
-                array.push(lb, label.new(xL, z.mid, tx, xloc = xloc.bar_time, style = label.style_label_left, color = color.new(color.black, 100),
-                     textcolor = dark ? color.new(col, 0) : col, size = sz, tooltip = z.tip, textalign = text.align_left))
-            drawn += 1
-    drawn
+            array.push(out, Dz.new(lo, hi, z.mid, math.min(st, time), z.lay, z.rd, z.lab, z.tip, src, layCol(z.lay, z.sg, z.rd), layPri(z.lay)))
+            n += 1
+    n
+
+drawZone(float lo, float hi, float mid, int st, color col, string lay, string tx, string tip, int members, array<box> bs, array<line> ls, array<label> lb, int barMs) =>
+    xR = time + extBars * barMs
+    xL = time + labOff * barMs
+    tr = members > 1 ? math.max(0, fillT - 6 * math.min(members - 1, 4)) : fillT
+    array.push(bs, box.new(st, hi, xR, lo, xloc = xloc.bar_time, border_color = color.new(col, members > 1 ? 25 : 55), border_width = members > 2 ? 2 : 1,
+         bgcolor = color.new(col, tr), border_style = (members == 1 and (lay == "EM" or lay == "FL")) ? line.style_dashed : line.style_solid))
+    if midLine
+        array.push(ls, line.new(st, mid, xR, mid, xloc = xloc.bar_time, color = color.new(col, 25),
+             width = (members > 1 or lay == "FL" or lay == "CW" or lay == "PW") ? 2 : 1, style = (members == 1 and lay == "EM") ? line.style_dashed : line.style_solid))
+    if labOn
+        array.push(lb, label.new(xL, mid, tx, xloc = xloc.bar_time, style = label.style_label_left, color = color.new(color.black, 100),
+             textcolor = dark ? color.new(col, 0) : col, size = sz, tooltip = tip, textalign = text.align_left))
+    members
+
+srcTag(string s) =>
+    srcOn ? "[" + s + "] " : ""
+
+// One stack of levels -> one zone. idx: the list positions in this stack.
+flush(array<Dz> all, array<int> idx, array<box> bs, array<line> ls, array<label> lb, int barMs) =>
+    k = array.size(idx)
+    if k > 0
+        Dz top = array.get(all, array.get(idx, 0))
+        float lo = top.lo
+        float hi = top.hi
+        int st = top.st
+        int nH = 0
+        int nC = 0
+        int nB = 0
+        string srcs = ""
+        string names = ""
+        string tips = ""
+        int shown = 0
+        for i in idx
+            d = array.get(all, i)
+            if d.pri > top.pri
+                top := d
+            lo := math.min(lo, d.lo)
+            hi := math.max(hi, d.hi)
+            st := math.min(st, d.st)
+            nH += d.rd == "H" ? 1 : 0
+            nC += d.rd == "C" ? 1 : 0
+            nB += d.rd == "B" ? 1 : 0
+            if not str.contains("+" + srcs + "+", "+" + d.src + "+")
+                srcs := srcs == "" ? d.src : srcs + "+" + d.src
+            tips := tips + (tips == "" ? "" : "\n") + d.src + " " + d.lab + " " + str.tostring(d.mid, "#,###.##") + ": " + d.tip
+        // the label lists the strongest levels first
+        pr = array.new_float()
+        for i in idx
+            dd = array.get(all, i)
+            array.push(pr, dd.pri * 100000.0 - dd.mid / 1000000.0)
+        ord = array.sort_indices(pr, order.descending)
+        for j in ord
+            d = array.get(all, array.get(idx, j))
+            nm = d.lab
+            if shown < labMax and not str.contains(" / " + names + " / ", " / " + nm + " / ")
+                names := names == "" ? nm : names + " / " + nm
+                shown += 1
+        extra = k - shown
+        mid = top.mid
+        if k > 1 and markIn
+            xR = time + extBars * barMs
+            for i in idx
+                d = array.get(all, i)
+                if math.abs(d.mid - mid) > 0.01
+                    array.push(ls, line.new(time, d.mid, xR, d.mid, xloc = xloc.bar_time, color = color.new(d.col, 20), width = 1, style = line.style_dotted))
+        rd = k > 1 ? (nB > nH and nB >= nC ? "B" : nH >= nC and nH > 0 ? "H" : nC > 0 ? "C" : "-") : top.rd
+        rw = readWord(rd)
+        head = k > 1 ? "x" + str.tostring(k) + " " : ""
+        tx = head + srcTag(srcs) + names + (extra > 0 ? " +" + str.tostring(extra) : "") + (labPx ? "  " + str.tostring(mid, "#,###.##") : "") + (labRd and rw != "" ? "  " + rw : "")
+        drawZone(lo, hi, mid, st, top.col, top.lay, tx, tips, k, bs, ls, lb, barMs)
+    k > 0 ? 1 : 0
 
 if barstate.islast
     for b in bxs
@@ -258,25 +366,62 @@ if barstate.islast
     [t2, r2, m2, f2, ok2] = readBox(txt2, z2)
     [t3, r3, m3, f3, ok3] = readBox(txt3, z3)
     [t4, r4, m4, f4, ok4] = readBox(txt4, z4)
+    all = array.new<Dz>()
     int n1 = 0
     int n2 = 0
     int n3 = 0
     int n4 = 0
-    if ok1
-        n1 := drawBox(z1, bxs, lns, lbs, barMs)
-    if ok2
-        n2 := drawBox(z2, bxs, lns, lbs, barMs)
-    if ok3
-        n3 := drawBox(z3, bxs, lns, lbs, barMs)
-    if ok4
-        n4 := drawBox(z4, bxs, lns, lbs, barMs)
+    if ok1 and use1
+        n1 := gather(z1, t1, all)
+    if ok2 and use2
+        n2 := gather(z2, t2, all)
+    if ok3 and use3
+        n3 := gather(z3, t3, all)
+    if ok4 and use4
+        n4 := gather(z4, t4, all)
+    // sort by price, then walk up: a level joins the stack below it when it overlaps or is within the merge distance
+    gap = mergeGap > 0 ? mergeGap : close * 0.0002
+    capH = mergeMax > 0 ? mergeMax : close * 0.0012
+    mids = array.new_float()
+    for d in all
+        array.push(mids, d.lo)
+    ord = array.sort_indices(mids, order.ascending)
+    cur = array.new_int()
+    float cLo = na
+    float cHi = na
+    float cMaxH = 0.0
+    string cLay = ""
+    string cSrc = ""
+    int zonesOut = 0
+    for i in ord
+        d = array.get(all, i)
+        bool join = false
+        if array.size(cur) > 0 and mergeMode != "Off"
+            near = d.lo <= cHi + gap
+            fits = math.max(cHi, d.hi) - math.min(cLo, d.lo) <= math.max(capH, math.max(cMaxH, d.hi - d.lo))
+            kindOK = mergeMode == "All overlapping levels" or (d.lay == cLay and d.src != cSrc)
+            join := near and fits and kindOK
+        if join
+            array.push(cur, i)
+            cHi := math.max(cHi, d.hi)
+            cLo := math.min(cLo, d.lo)
+            cMaxH := math.max(cMaxH, d.hi - d.lo)
+        else
+            zonesOut += flush(all, cur, bxs, lns, lbs, barMs)
+            array.clear(cur)
+            array.push(cur, i)
+            cLo := d.lo
+            cHi := d.hi
+            cMaxH := d.hi - d.lo
+            cLay := d.lay
+            cSrc := d.src
+    zonesOut += flush(all, cur, bxs, lns, lbs, barMs)
     if infoOn
         pos = infoPos == "Top left" ? position.top_left : infoPos == "Bottom right" ? position.bottom_right : infoPos == "Bottom left" ? position.bottom_left : position.top_right
         if not na(info)
             table.delete(info)
-        bg = #000000
         amber = #ffb000
-        info := table.new(pos, 3, 6, bgcolor = bg, border_color = #2a2a2a, border_width = 1, frame_color = #ffb000, frame_width = 1)
+        info := table.new(pos, 3, 7, bgcolor = #000000, border_color = #2a2a2a, border_width = 1, frame_color = #ffb000, frame_width = 1)
         table.cell(info, 0, 0, "Q DATA PRO", text_color = amber, text_size = size.small, text_halign = text.align_left)
         table.cell(info, 1, 0, syminfo.root != "" ? syminfo.root : syminfo.ticker, text_color = #ffffff, text_size = size.small)
         table.cell(info, 2, 0, "__VERSION__", text_color = #8a8a8a, text_size = size.tiny)
@@ -285,16 +430,22 @@ if barstate.islast
             tk = i == 1 ? t1 : i == 2 ? t2 : i == 3 ? t3 : t4
             fd = i == 1 ? f1 : i == 2 ? f2 : i == 3 ? f3 : f4
             ok = i == 1 ? ok1 : i == 2 ? ok2 : i == 3 ? ok3 : ok4
+            onB = i == 1 ? use1 : i == 2 ? use2 : i == 3 ? use3 : use4
             rt = i == 1 ? r1 : i == 2 ? r2 : i == 3 ? r3 : r4
             md = i == 1 ? m1 : i == 2 ? m2 : i == 3 ? m3 : m4
             nn = i == 1 ? n1 : i == 2 ? n2 : i == 3 ? n3 : n4
             if fd
+                st = not ok ? "off: for " + rt : not onB ? "switched off" : str.tostring(nn) + " levels"
                 table.cell(info, 0, row, tk, text_color = amber, text_size = size.small, text_halign = text.align_left)
-                table.cell(info, 1, row, ok ? str.tostring(nn) + " drawn" : "off: for " + rt, text_color = ok ? #00d26a : #8a8a8a, text_size = size.small)
+                table.cell(info, 1, row, st, text_color = ok and onB ? #00d26a : #8a8a8a, text_size = size.small)
                 hm = str.length(md) >= 16 ? str.substring(md, 11, 16) + " ET" : md
                 table.cell(info, 2, row, hm, text_color = #c8c8c8, text_size = size.small)
                 row += 1
         if row == 1
             table.cell(info, 0, 1, "Paste a Q DATA Pro copy", text_color = #c8c8c8, text_size = size.small, text_halign = text.align_left)
             table.merge_cells(info, 0, 1, 2, 1)
+        else
+            table.cell(info, 0, row, "ZONES", text_color = amber, text_size = size.small, text_halign = text.align_left)
+            table.cell(info, 1, row, str.tostring(zonesOut) + " on chart", text_color = #ffffff, text_size = size.small)
+            table.cell(info, 2, row, mergeMode == "Off" ? "no merge" : "merged", text_color = #8a8a8a, text_size = size.small)
 '''.replace("__VERSION__", VERSION)

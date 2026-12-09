@@ -18,6 +18,8 @@ def test_script_is_plain_ascii_with_four_boxes_and_a_chart_check():
     assert 'asMin = input.int(5' in code and 'vrN  = input.int(8' in code       # stacks of 5+ and the 8 newest volume strikes
     assert "straddle" not in code.lower().replace("no straddle", "")
     assert pro.VERSION in code
+    for x in ('mergeMode = input.string("All overlapping levels"', 'use1 = input.bool(true', 'use4 = input.bool(true', "array.sort_indices(mids", "flush(all, cur"):
+        assert x in code, x
 
 
 def test_chart_roots():

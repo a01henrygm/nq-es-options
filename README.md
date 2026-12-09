@@ -33,6 +33,17 @@ Symbols differ by source: Cboe uses `_NDX` and `_SPX`; Massive uses `QQQ` and `S
 index options). Set them with `CBOE_UNDERLYINGS` and `MASSIVE_UNDERLYINGS` in `.env`. Futures prices and the basis you type
 on the Levels tab are shared by both sources.
 
+## New in 1.43.1
+
+- **Q DATA Pro: overlapping levels merge.** Paste NDX and QQQ (both in NQ points) and any levels that overlap or sit within
+  the merge distance (auto: 0.02% of price, about 5 NQ points) become one zone. That covers NDX and QQQ on the same price
+  and any other layers stacked there (a wall, a GEX strike, a volume strike...). The zone takes the color of its strongest
+  level, and its label shows the count and sources, for example `x3 [NDX+QQQ] CALL WALL / GEX +12B / VOL #2`. Hover it for
+  every level inside. A merged zone never grows taller than "Biggest merged zone" (auto about 30 NQ points) unless the levels
+  sit inside one bigger zone. Each level inside is marked with a short dotted line past the last candle.
+- **Merge settings:** all overlapping levels, the same kind only (NDX call wall with QQQ call wall), or off.
+- **Per-source switches:** Draw Box 1 / 2 / 3 / 4 turns a whole source off without deleting its pasted levels.
+
 ## New in 1.43.0
 
 - **New look: Q DATA Terminal.** Black screen, amber labels, white figures, monospaced numbers, square panels.

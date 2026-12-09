@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import re
 
-VERSION = "1.43.0"
+VERSION = "1.43.1"
 LAYERS = {
     "FL": "Gamma flip", "EM": "Expected move", "CW": "Call wall", "PW": "Put wall", "C0": "0DTE call wall", "P0": "0DTE put wall",
     "GZ": "GEX zones", "GS": "GEX strikes", "CH": "Charm", "VA": "Vanna", "AS": "Activity stack", "SZ": "Stack zones",
