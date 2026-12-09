@@ -176,10 +176,10 @@ Object.assign(R, {
     const near = placed.find(q => Math.abs(q - lastP) < gap);        // price tag steps aside for a wall tag at the same height
     if (lastP) ann.push({ xref: "paper", x: 1, xanchor: "left", y: lastP, yanchor: "middle", yshift: near == null ? 0 : lastP >= near ? 18 : -18, text: `<b>${fmt(lastP, 2)}</b>`, showarrow: false, font: { color: "#ffffff", size: 11 }, bgcolor: "#3d8bff", borderpad: 3 });
     const ys = idx.map(i => px(j.strikes[i])), yr = [Math.min(...ys) - (ys[1] - ys[0] || 5), Math.max(...ys) + (ys[1] - ys[0] || 5)];
-    const L0 = { paper_bgcolor: "#081228", plot_bgcolor: "#081228", font: { color: "#c9d6ee", family: "Manrope, Segoe UI, sans-serif", size: 12 },
+    const L0 = { paper_bgcolor: "#000000", plot_bgcolor: "#000000", font: { color: "#c8c8c8", family: "IBM Plex Sans, Segoe UI, sans-serif", size: 12 },
       title: { text: `<b>${esc(uName(S.u))} · ${esc(j.title)} by strike through the session</b>${lastP ? `<br><span style="font-size:12px;color:#8fb4ff">● ${esc(unit)} ${fmt(lastP, 2)}</span>` : ""}`, x: 0.5, xanchor: "center", font: { size: 16, color: "#ffffff" } },
       margin: { l: 92, r: 150, t: 70, b: 50 }, showlegend: false, hovermode: "closest", annotations: ann, shapes,
-      hoverlabel: { bgcolor: "#163a8a", bordercolor: "#3d8bff", font: { color: "#ffffff", family: "Manrope, Segoe UI, sans-serif", size: 13 }, align: "left" },
+      hoverlabel: { bgcolor: "#163a8a", bordercolor: "#3d8bff", font: { color: "#ffffff", family: "IBM Plex Sans, Segoe UI, sans-serif", size: 13 }, align: "left" },
       xaxis: { showgrid: false, zeroline: false, tickformat: "%I:%M %p", color: "#c9d6ee", showspikes: true, spikemode: "across", spikedash: "dot", spikecolor: "#8fb4ff", spikethickness: 1 },
       yaxis: { showgrid: false, zeroline: false, tickformat: ",d", color: "#c9d6ee", range: yr, showspikes: true, spikemode: "across", spikedash: "dot", spikecolor: "#8fb4ff", spikethickness: 1 } };
     const meaning = { gex: "Green: positive gamma (dealers dampen moves, price tends to pin or reject). Red: negative gamma (dealers chase, moves speed up).",

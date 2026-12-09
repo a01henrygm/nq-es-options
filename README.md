@@ -33,6 +33,25 @@ Symbols differ by source: Cboe uses `_NDX` and `_SPX`; Massive uses `QQQ` and `S
 index options). Set them with `CBOE_UNDERLYINGS` and `MASSIVE_UNDERLYINGS` in `.env`. Futures prices and the basis you type
 on the Levels tab are shared by both sources.
 
+## New in 1.43.0
+
+- **New look: Q DATA Terminal.** Black screen, amber labels, white figures, monospaced numbers, square panels.
+  - **Tabs:** the sidebar is gone. Six groups across the top (Desk, Maps, Options, Volatility, Review, System; Alt+1 to Alt+6),
+    and the open group's pages in a strip under them, each with a short code (GEX, EM, PLAY, KEY...). A group remembers the
+    page you last had open in it.
+  - **Command line:** press / (or Ctrl+K) and type a code or part of a name, then Enter. Type a symbol first to switch both at
+    once, for example `SPX GEX`.
+  - **Market monitor:** every symbol's price under the header; it flashes green or red when it moves. Click one to switch.
+  - **Status line and level wire:** the New York clock, the open symbol, and a scrolling wire of today's level changes.
+  - Charts use the same black-and-amber theme.
+- **Q DATA Pro: a new TradingView indicator.** One paste-in with four boxes (NDX, QQQ, SPX, spare). Each copy says which
+  charts it belongs to, so a box only draws on its own chart: NDX and QQQ (converted) on NQ / MNQ, SPX on ES / MES.
+  Layers, each with its own switch: gamma flip, expected move 1 / 2 / 3 SD from the 9:30 open (no straddle), call and put
+  wall zones, 0DTE call and put walls, GEX zones, the biggest GEX strikes (only those get a zone and a label; a strike inside
+  another GEX zone is added to that zone's label), charm, vanna, activity stacks with 5+ measures, stack zones, the 6
+  heaviest volume strikes and the 8 strikes where the most volume came in over the last 30 minutes. Copy it on the
+  TradingView tab. The older indicators are unchanged.
+
 ## New in 1.42.1
 
 - **No more big blocks.** GEX strike zones are now thin (60% of the normal strike spacing, so about 15 NQ points on

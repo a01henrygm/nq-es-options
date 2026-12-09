@@ -53,7 +53,7 @@ function pbBuild(el, theme) {
   const T = PBTH[theme];
   const chart = LightweightCharts.createChart(el, {
     autoSize: true,
-    layout: { background: { type: "solid", color: T.bg }, textColor: T.text, fontFamily: "Manrope, Segoe UI, sans-serif", fontSize: 12 },
+    layout: { background: { type: "solid", color: T.bg }, textColor: T.text, fontFamily: "IBM Plex Sans, Segoe UI, sans-serif", fontSize: 12 },
     grid: { vertLines: { color: T.grid }, horzLines: { color: T.grid } },
     crosshair: { mode: 0, vertLine: { color: T.dim, labelBackgroundColor: "#363a45" }, horzLine: { color: T.dim, labelBackgroundColor: "#363a45" } },
     rightPriceScale: { borderColor: T.border, scaleMargins: { top: 0.06, bottom: 0.06 } },
@@ -107,7 +107,7 @@ function pbOverlay(force) {
   // projected area after the last real candle
   const lastT = j.candles.length ? pbT(j.candles[j.candles.length - 1].t) : null, xp = lastT != null ? ts.timeToCoordinate(lastT) : null;
   if (xp != null && xp < w) { g.fillStyle = T.proj; g.fillRect(xp, 0, w - xp, h); g.strokeStyle = T.dim; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(xp + .5, 0); g.lineTo(xp + .5, h); g.stroke(); g.setLineDash([]);
-    g.font = "600 11px Manrope, Segoe UI, sans-serif"; g.fillStyle = T.dim; g.fillText(`PROJECTED · ${PBTITLE[PB.sel === "all" ? j.today : PB.sel].toUpperCase()} PLAN`, xp + 8, 16); }
+    g.font = "600 11px IBM Plex Sans, Segoe UI, sans-serif"; g.fillStyle = T.dim; g.fillText(`PROJECTED · ${PBTITLE[PB.sel === "all" ? j.today : PB.sel].toUpperCase()} PLAN`, xp + 8, 16); }
   // choppy range
   const rg = j.scenarios.choppy.range;
   if ((PB.sel === "choppy" || PB.sel === "all") && rg) { const a = Y(rg.high), b = Y(rg.low); if (a != null && b != null) { g.fillStyle = pbHex(PBPLAN.choppy[0], 0.06); g.fillRect(0, a, w, b - a); } }
@@ -116,7 +116,7 @@ function pbOverlay(force) {
     const hgt = Math.max(3, b - a), col = T.call[l.call]; g.fillStyle = pbHex(col, l.gex || l.major ? 0.17 : 0.08); g.fillRect(0, a - (hgt === 3 ? 1 : 0), w, hgt);
     if (l === PB.hover) { g.strokeStyle = col; g.lineWidth = 1.5; g.strokeRect(0.5, a, w - 1, hgt); g.lineWidth = 1; } });
   // labels: level name + what we expect (left), what the plan does (at the projected line). Important ones first; no overlaps.
-  const chip = (x, y, txt, bg, fg, bold, alignRight) => { g.font = `${bold ? 700 : 600} 11px Manrope, Segoe UI, sans-serif`;
+  const chip = (x, y, txt, bg, fg, bold, alignRight) => { g.font = `${bold ? 700 : 600} 11px IBM Plex Sans, Segoe UI, sans-serif`;
     const tw = g.measureText(txt).width + 10, xx = alignRight ? x - tw : x; g.fillStyle = bg; g.beginPath(); g.roundRect ? g.roundRect(xx, y - 9, tw, 18, 4) : g.rect(xx, y - 9, tw, 18); g.fill();
     g.fillStyle = fg; g.fillText(txt, xx + 5, y + 4); return tw; };
   const usedL = [], usedP = [], free = (arr, y) => arr.every(v => Math.abs(v - y) >= 19);

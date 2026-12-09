@@ -6,33 +6,40 @@
 <title>Q DATA</title>
 <link rel="icon" href="icons/app.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 <script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
 <script src="vendor/lightweight-charts.standalone.production.js"></script>
 </head>
 <body>
 <div class="app">
-  <aside id="side">
-    <div class="brand"><img src="icons/app.png" alt=""><span class="qd">Q DATA</span></div>
-    <nav id="tabs" aria-label="Pages"></nav>
-    <p class="sidefoot">Delayed options data. Estimates for context, not signals.</p>
-  </aside>
-  <div class="main">
-    <header class="topbar">
-      <button id="navbtn" class="icon-btn" aria-label="Show pages">&#9776;</button>
-      <label class="sym" title="Which index to analyse"><select id="u" aria-label="Underlying"></select></label>
-      <div id="tick" class="tick"></div>
+  <!-- terminal header: brand, security, command line, actions -->
+  <header class="topbar">
+    <div class="brand"><img src="icons/app.png" alt=""><span class="qd">Q DATA</span><span class="brandsub">TERMINAL</span></div>
+    <button id="navbtn" class="icon-btn" aria-label="Show pages">&#9776;</button>
+    <label class="sym" title="Which index to analyse"><select id="u" aria-label="Underlying"></select><span class="symtag">INDEX</span></label>
+    <div id="tick" class="tick"></div>
+    <div class="cmd" id="cmdwrap">
+      <span class="cmdp">&gt;</span>
+      <input id="cmd" autocomplete="off" spellcheck="false" placeholder="Type a function: GEX, EM, PLAY, SPX... then Enter" aria-label="Command line">
+      <span class="cmdgo">&lt;GO&gt;</span>
+      <div id="cmdlist" class="cmdlist" hidden></div>
+    </div>
+    <div class="topactions">
       <span id="mstate" class="badge">connecting</span>
-      <span id="clock" class="dim"></span>
-      <div class="topactions">
-        <button id="newwin" title="Open another Q DATA window (for example one tab on each screen)" aria-label="New window">+ Window</button>
-        <button id="reload" title="Load the latest data now">Refresh</button>
-        <button id="alertbtn" title="Alerts when price nears a level">Alerts: off</button>
-        <span id="zoomctl" title="Text size"><button id="zm" aria-label="Smaller text">A-</button><button id="zp" aria-label="Bigger text">A+</button></span>
-        <button id="setbtn" title="Data source, expirations and model settings">Settings</button>
-      </div>
-    </header>
+      <button id="newwin" title="Open another Q DATA window (for example one tab on each screen)" aria-label="New window">+ WIN</button>
+      <button id="reload" title="Load the latest data now">REFRESH</button>
+      <button id="alertbtn" title="Alerts when price nears a level">Alerts: off</button>
+      <span id="zoomctl" title="Text size"><button id="zm" aria-label="Smaller text">A-</button><button id="zp" aria-label="Bigger text">A+</button></span>
+      <button id="setbtn" title="Data source, expirations and model settings">SETTINGS</button>
+    </div>
+  </header>
+  <!-- market monitor: every symbol Q DATA follows -->
+  <div id="monitor" class="monitor"></div>
+  <!-- function groups (keys 1-6) and the functions of the open group -->
+  <nav class="fkeys" id="fkeys" aria-label="Groups"></nav>
+  <nav id="tabs" class="fstrip" aria-label="Pages"></nav>
+  <div class="main">
     <section id="controls" class="drawer" hidden>
       <div class="drawer-head"><h2>Settings</h2><button id="setclose">Done</button></div>
       <div class="drawer-grid">
@@ -51,6 +58,16 @@
     <div id="evbanner"></div>
     <main id="view"><p class="dim">Loading...</p></main>
     <footer class="dim">Everything is calculated on this computer from delayed options data. Modeled values depend on the stated assumptions. Decision support, not a prediction.</footer>
+  </div>
+  <!-- status line + level wire -->
+  <div class="statusbar">
+    <span class="sb-brand">Q DATA</span>
+    <span id="sbsym" class="sb-cell"></span>
+    <span id="clock" class="sb-cell dim"></span>
+    <span id="sbclock" class="sb-cell"></span>
+    <span class="sb-wire-l">LEVEL WIRE</span>
+    <div class="sb-wire"><div id="wire" class="wire-track"><span class="dim">Level changes for the open symbol show here.</span></div></div>
+    <span class="sb-keys">/ command &nbsp; Alt+1-6 groups</span>
   </div>
 </div>
 <script src="app.js"></script>

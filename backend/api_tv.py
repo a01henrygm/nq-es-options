@@ -31,6 +31,8 @@ from .services import tv_levels as tv
 from .services.level_kinds import CAT, help_for
 from .services.tv_pine import ALL_LV_OFFSET, COMBO_ACT, COMBO_TICKERS, build_script, combo_sec_all, combo_sec_kl
 from .services import tv_daymap
+from .services import pro_levels as pro
+from .services import pro_pine
 from .services.mapping import SAME_SCALE, contract_expiry, implied_forward_ratio
 from .timeutil import ET, iso, parse_ts, to_et
 
@@ -688,7 +690,7 @@ def register(app, h, q, tab_parts):
             out.append({"active": 1, "live": 0, "kind": "Activity stack", "sec": COMBO_ACT, "label": f"Stack x{n_}" if n_ else "Stack",
                         "value": float(hs["price"]), "low": float(lo - step / 2), "high": float(hi + step / 2), "first_ts_ms": data_ms, "end_ts_ms": 0,
                         "read": tv.READ.get(call, "-"), "prev": None, "tip": tip.strip(), "short": "where every measure of the Activity heatmap piles up",
-                        "style": "solid"})
+                        "style": "solid", "n": n_})
         return out
 
     @app.post("/api/tv/combo/levels")
@@ -711,6 +713,228 @@ def register(app, h, q, tab_parts):
         j = levels(u, "all", (body or {}).get("prefs"), history, extra=kl + act, tag="combo",
                    extra_rows=[("Key levels", shown), ("Activity stack", f"{len(act)} areas (all measures combined)")], sec_map=combo_sec_all)
         j.update({"ind": "combo", "title": f"Q DATA {t}", "ticker": t, "key_levels": len(kl), "activity_stack": len(act)})
+        return j
+
+    # ---- Q DATA Pro (1.43.0): one clean indicator, a part per symbol, each part only draws on its own chart -------------------
+    pro_cache = {}
+
+    def pro_ticker(ticker: str) -> str:
+        t = (ticker or "").upper().lstrip("_")
+        if t not in pro.TICKERS:
+            raise HTTPException(422, "ticker must be NDX, QQQ or SPX")
+        return t
+
+    @app.get("/api/tv/pro/script")
+    def pro_script():
+        return {"code": pro_pine.CODE, "title": pro_pine.NAME, "filename": pro_pine.FILE, "version": pro.VERSION,
+                "note": "Add this to TradingView once (Pine Editor > new script > select all > paste > Save > Add to chart). "
+                        "Then copy each symbol's levels from Q DATA into its own box. Each box only draws on its own chart."}
+
+    def older_snapshot(u, snap, minutes):
+        """The newest stored snapshot of the same day that is at least `minutes` older than snap (cached by id)."""
+        ref = snap.source_ts or snap.retrieved_at
+        day = to_et(ref).date()
+        cut = ref - timedelta(minutes=minutes)
+        try:
+            rows = h.db.list_snapshots(u, 400)
+        except Exception:
+            return None
+        for r in rows:
+            t = parse_ts(r.get("source_ts") or r.get("retrieved_at"))
+            if t is None or to_et(t).date() != day or t > cut or r["id"] == getattr(snap, "snapshot_id", None):
+                continue
+            key = (u, r["id"])
+            if key not in pro_cache:
+                if len(pro_cache) > 6:
+                    pro_cache.clear()
+                pro_cache[key] = h.db.load_snapshot(u, r["id"])
+            return pro_cache[key]
+        return None
+
+    def pro_zones(u, t, convention="standard", recent_min=30, stack_min=pro.STACK_MIN):
+        """Every layer of Q DATA Pro for one symbol, in INDEX prices, plus the info rows."""
+        snap = h.snapshot(u)
+        _m, _, now = h.meta(snap, {"convention": convention})
+        data_t = snap.source_ts or snap.retrieved_at
+        data_ms = ms(iso(data_t))
+        spot = snap.spot
+        c = q.context(u, convention)
+        z0 = c["z"]
+        pb = qt.gamma_playbook(z0, spot, c["open"], c["sig_open"], c["gamma_series"], c["sig_rem"])
+        gf = an.gamma_flip(snap.contracts, spot, now, convention)
+        flips = [z0.get("flip") if z0.get("available") else None, gf["flip"] if gf["found"] else None]
+        strikes = an.gex_by_strike(snap.contracts, spot, now, convention)["strikes"]
+        near_s = [s for s in strikes if abs(s["strike"] - spot) <= 0.03 * spot]
+        scale = max((abs(bh.local_gex(near_s, s["strike"], spot)) for s in near_s), default=0.0)
+        ks = sorted({s["strike"] for s in strikes if s.get("strike")})
+        out, info = [], []
+
+        def read(v, cat="other", members=()):
+            call, why, _s, _g = bh.call_for({"value": v, "category": cat, "members": list(members)}, pb["state"], spot, flips, strikes, scale)
+            return tv.READ.get(call, "-"), why or ""
+
+        def add(layer, v, lo, hi, label, tip="", strength=0.0, cat="other", rd=None):
+            if v is None or v <= 0:
+                return
+            r_, why = (rd, "") if rd else read(v, cat)
+            out.append({"layer": layer, "mid": float(v), "low": lo, "high": hi, "read": r_, "strength": strength, "label": label,
+                        "tip": (tip + (" " + why if why else "")).strip(), "start": data_ms})
+
+        def gexz(v, lo=None, hi=None, reach=1):
+            if lo is None or hi is None or hi <= lo:
+                bd = tv.gex_band(v, strikes, reach=reach)
+                lo, hi = bd if bd else (None, None)
+            return tv.gex_widen(v, lo, hi, strikes)
+
+        # gamma flip
+        if gf["found"] and gf.get("flip"):
+            add("FL", gf["flip"], None, None, "GAMMA FLIP", "Where total dealer gamma flips sign. Above: range-type trade. Below: trend-type trade.", 0, "gamma_flip")
+        # expected move: the 9:30 open +/- 1, 2, 3 SD of the day (spot before the open); no straddle
+        sig = c.get("sig_open")
+        anchor = c.get("open") or spot
+        if not sig:
+            mt = an.moves_table(snap.contracts, spot, now, 1)
+            sig = (mt[0].get("sd1") if mt else None)
+            anchor = spot
+        if sig:
+            src = "9:30 open" if c.get("open") else "price now (before the open)"
+            for k in (1, 2, 3):
+                for sg in (1, -1):
+                    add("EM", anchor + sg * k * sig, None, None, f"EM {'+' if sg > 0 else '-'}{k} SD",
+                        f"Expected move: {src} {'+' if sg > 0 else '-'} {k} x {sig:,.1f} (1 SD of the day). About {['68', '95', '99.7'][k - 1]}% of days stay inside.",
+                        sg * k, "expected_move")
+            info.append(("1 SD of the day", f"{sig:,.1f} index pts from the {src}"))
+        # call / put wall zones, GEX zones, charm, vanna, heaviest volume: the app's own level list
+        try:
+            j = h.levels_payload(u, convention, "auto", "gex_call_zone,gex_put_zone,gex_pos_zone,gex_neg_zone,charm_sell_zone,charm_buy_zone,vanna_pos_zone,vanna_neg_zone",
+                                 6, None, 0, 0, 0, 0, 0, "gex:12,charm:6,vanna:6")
+            lv = j["levels"] + j.get("zones", [])
+        except HTTPException:
+            lv = []
+        seen = set()
+        for x in lv:
+            cat, v = x.get("category"), x.get("value")
+            key = (cat, round(v or 0, 2))
+            if not v or key in seen:
+                continue
+            seen.add(key)
+            lab = x.get("label") or cat
+            if cat == "gex_call_zone":
+                lo, hi = gexz(v, x.get("low"), x.get("high"))
+                add("CW", v, lo, hi, "CALL WALL", "Call-side gamma wall: the ceiling while gamma is positive. Accepted above it, the ceiling is gone.", 0, "gex_call_zone")
+            elif cat == "gex_put_zone":
+                lo, hi = gexz(v, x.get("low"), x.get("high"))
+                add("PW", v, lo, hi, "PUT WALL", "Put-side gamma wall: the floor. Weaker if gamma turns negative.", 0, "gex_put_zone")
+            elif cat in ("gex_pos_zone", "gex_neg_zone"):
+                lo, hi = gexz(v, x.get("low"), x.get("high"))
+                pos = cat == "gex_pos_zone"
+                add("GZ", v, lo, hi, "+GEX ZONE" if pos else "-GEX ZONE", "Dealers long gamma here: moves get dampened." if pos else "Dealers short gamma here: moves speed up.",
+                    1 if pos else -1, cat)
+            elif cat in ("charm_sell_zone", "charm_buy_zone"):
+                sell = cat == "charm_sell_zone"
+                add("CH", v, x.get("low"), x.get("high"), "CHARM SELL" if sell else "CHARM BUY",
+                    f"{lab}. Charm makes dealers {'sell' if sell else 'buy'} here as time passes (drift into the close).", -1 if sell else 1, cat)
+            elif cat in ("vanna_pos_zone", "vanna_neg_zone"):
+                pos = cat == "vanna_pos_zone"
+                add("VA", v, x.get("low"), x.get("high"), "VANNA +" if pos else "VANNA -",
+                    f"{lab}. If volatility {'falls, dealers buy' if pos else 'rises, dealers sell'} here.", 1 if pos else -1, cat)
+        # 0DTE walls
+        if z0.get("available"):
+            for k_, lay, nm in ((z0.get("call_wall"), "C0", "0DTE CALL WALL"), (z0.get("put_wall"), "P0", "0DTE PUT WALL")):
+                if k_:
+                    lo, hi = gexz(k_, reach=0)
+                    add(lay, k_, lo, hi, nm, f"Today's-expiry strike with the most {'positive' if lay == 'C0' else 'negative'} gamma ({z0.get('expiry')}).", 0,
+                        "gex0_call_wall" if lay == "C0" else "gex0_put_wall")
+        # the biggest GEX strikes: only these get a zone and a label (strikes inside a GEX / wall zone are merged into it)
+        big = sorted((s for s in strikes if s.get("net_gex")), key=lambda s: -abs(s["net_gex"]))[:pro.GEX_STRIKES]
+        mx = max((abs(s["net_gex"]) for s in big), default=0.0) or 1.0
+        boxes = [z for z in out if z["layer"] in ("GZ", "CW", "PW", "C0", "P0") and z["low"] is not None]
+        for s in big:
+            k_, g = s["strike"], s["net_gex"]
+            host = next((z for z in boxes if z["low"] <= k_ <= z["high"]), None)
+            txt = tv.money(g)
+            if host:
+                host["label"] = f"{host['label']} {txt}"
+                host["tip"] = f"{host['tip']} Strike {k_:,.0f} inside holds {txt} GEX."
+                continue
+            lo, hi = gexz(k_, reach=0)
+            add("GS", k_, lo, hi, f"GEX {txt}", f"Strike {k_:,.0f}: net dealer gamma {txt} ({abs(g) / mx * 100:.0f}% of the biggest strike). "
+                + ("Positive: price tends to stick." if g > 0 else "Negative: price can speed up through it."), g / mx * 100, "gex_concentration")
+        # activity stacks: only 5+ measures piled up
+        for a in act_stack_runs(u, convention):
+            n_ = int(a.get("n") or 0)
+            if n_ >= stack_min:
+                out.append({"layer": "AS", "mid": a["value"], "low": a["low"], "high": a["high"], "read": a["read"], "strength": n_,
+                            "label": f"STACK x{n_}", "tip": a["tip"], "start": data_ms})
+        # stack zones (Stack map: 3+ different kinds of level in one area)
+        try:
+            sm = q.stack_map(u, convention, 3, 0.05)
+            for st in sm.get("stacks") or []:
+                n_ = len(st.get("families") or [])
+                lo, hi = (st["low"], st["high"]) if st.get("high", 0) > st.get("low", 0) else (None, None)
+                out.append({"layer": "SZ", "mid": st["center"], "low": lo, "high": hi, "read": tv.READ.get(st.get("call"), "-"), "strength": n_,
+                            "label": f"STACK ZONE {n_}K", "tip": f"{st.get('tier', '')}: {n_} kinds ({', '.join(st.get('family_names') or [])}). {st.get('headline') or ''}",
+                            "start": data_ms})
+        except Exception:
+            log.exception("pro: stack map failed")
+        # volume: the heaviest strikes today, and where the most volume came in lately
+        vol = pro.volume_by_strike(snap.contracts)
+        for i, (k_, v_) in enumerate(sorted(vol.items(), key=lambda kv: -kv[1])[:pro.HEAVY_N]):
+            lo, hi = pro.strike_band(k_, ks)
+            add("VH", k_, lo, hi, f"VOL #{i + 1} {pro.short_count(v_)}", f"Strike {k_:,.0f}: {v_:,.0f} contracts today, #{i + 1} by volume.", i + 1, "volume")
+        old = older_snapshot(u, snap, recent_min)
+        if old is not None:
+            rec = pro.recent_volume(snap.contracts, old.contracts)
+            since = to_et(old.source_ts or old.retrieved_at).strftime("%H:%M ET")
+        else:
+            rec = pro.recent_by_trade_time(snap.contracts, data_t - timedelta(minutes=recent_min))
+            since = f"the last {recent_min} min (by last trade time)"
+        for i, (k_, v_) in enumerate(sorted(rec.items(), key=lambda kv: -kv[1])[:pro.RECENT_N]):
+            lo, hi = pro.strike_band(k_, ks)
+            add("VR", k_, lo, hi, f"NEW VOL #{i + 1} +{pro.short_count(v_)}", f"Strike {k_:,.0f}: +{v_:,.0f} contracts since {since}, #{i + 1} of the newest volume.",
+                i + 1, "volume")
+        if rec:
+            info.append(("Recent volume", f"since {since}"))
+        # each level starts when the tracker first saw it today (else the data time)
+        try:
+            sync(u)
+            day = to_et(data_t).date().isoformat()
+            runs = [r for r in runs_today(u, "gex", day) + runs_today(u, "lv", day) if r["active"]]
+            for z in out:
+                hit = [r["first_ts_ms"] for r in runs if r["first_ts_ms"] and tv.same_level(float(r["value"]), z["mid"])]
+                if hit:
+                    z["start"] = min(hit)
+        except Exception:
+            log.exception("pro: start times failed")
+        return out, info, snap, now, data_t
+
+    @app.post("/api/tv/pro/levels")
+    def pro_levels(ticker: str, convention: str = "standard", recent: int = Query(30, ge=5, le=240), stack_min: int = Query(pro.STACK_MIN, ge=2, le=8),
+                   body: dict = Body(default={})):
+        t = pro_ticker(ticker)
+        u = pro.TICKERS[t]
+        try:
+            h.underlying_ok(u)
+        except HTTPException:
+            raise HTTPException(404, {"reason": f"{t} options are not in Q DATA's symbol list. Add {u} to CBOE_UNDERLYINGS in the settings file."})
+        zs, info, snap, now, data_t = pro_zones(u, t, convention, recent, stack_min)
+        to_f, finfo = h.futures_converter(u, snap, now)
+        mapped = bool(to_f and to_f(snap.spot) is not None)
+        conv = (lambda v: None if v is None else to_f(v)) if mapped else (lambda v: v)
+        for z in zs:
+            z["mid"] = conv(z["mid"])
+            z["low"] = conv(z["low"]) if z.get("low") is not None else None
+            z["high"] = conv(z["high"]) if z.get("high") is not None else None
+        zs = [z for z in zs if z["mid"] is not None]
+        root = finfo.get("root")
+        roots = pro.chart_roots(t, root, mapped)
+        units = f"{root} points (estimated from {t})" if mapped else f"{t} index points"
+        made = to_et(now).strftime("%Y-%m-%d %H:%M ET")
+        rows = [("Data", to_et(data_t).strftime("%H:%M ET") + " (15 min delayed)"), ("Copied", to_et(now).strftime("%H:%M ET")),
+                ("Prices", units)] + info
+        j = pro.build_text(t, roots, units, made, ms(iso(data_t)), zs, rows)
+        j.update({"ticker": t, "title": pro_pine.NAME, "roots": roots, "mapped": mapped, "data_as_of": iso(data_t), "made": made,
+                  "layers": {k: pro.LAYERS[k] for k in j["counts"]}})
         return j
 
     @app.post("/api/tv/track")

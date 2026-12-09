@@ -241,7 +241,7 @@ function crDraw() {
     const W = im.width, H = im.height, g = cv.getContext("2d"); cv.width = W; cv.height = H; g.drawImage(im, 0, 0);
     const r = CR.res; if (!r || r.problems.length) return;
     const a = r.reading.axis, yOf = p => (a.y1 + (p - a.p1) * (a.y2 - a.y1) / (a.p2 - a.p1)) * H, xr = r.reading.plot_right_x * W;
-    const fs = Math.max(11, Math.round(W / 110)); g.font = `600 ${fs}px Manrope, Segoe UI, sans-serif`; g.textBaseline = "middle";
+    const fs = Math.max(11, Math.round(W / 110)); g.font = `600 ${fs}px IBM Plex Sans, Segoe UI, sans-serif`; g.textBaseline = "middle";
     r.levels.forEach(l => {
       const y = yOf(l.price); if (y < 0 || y > H) return;
       const [bg, tx, col] = CALLCOL[l.call];
@@ -250,7 +250,7 @@ function crDraw() {
       g.beginPath(); g.moveTo(0, y); g.lineTo(xr, y); g.stroke(); g.setLineDash([]);
       const t = `${l.call} ${fmt(l.price, 2)}`, tw = g.measureText(t).width + 12;
       g.fillStyle = bg; g.fillRect(xr - tw - 6, y - fs * 0.75, tw, fs * 1.5); g.fillStyle = tx; g.fillText(t, xr - tw, y);
-      g.fillStyle = col; g.font = `500 ${fs - 1}px Manrope, Segoe UI, sans-serif`; g.fillText(l.label.split(" / ")[0], 6, y - fs * 0.8); g.font = `600 ${fs}px Manrope, Segoe UI, sans-serif`;
+      g.fillStyle = col; g.font = `500 ${fs - 1}px IBM Plex Sans, Segoe UI, sans-serif`; g.fillText(l.label.split(" / ")[0], 6, y - fs * 0.8); g.font = `600 ${fs}px IBM Plex Sans, Segoe UI, sans-serif`;
     });
     const P = r.projection; if (!P) return;
     const drawPath = (path, alt) => {
@@ -268,7 +268,7 @@ function crDraw() {
     if (P.alt) drawPath(P.alt, true);
     drawPath(P.main, false);
     g.strokeStyle = "#9aa3ad"; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(P.start_x * W + P.spacing * W / 2, 0); g.lineTo(P.start_x * W + P.spacing * W / 2, H); g.stroke(); g.setLineDash([]);
-    const rg = r.regime, t = `${rg.title}  |  targets ${rg.r_range}`; g.font = `700 ${fs + 2}px Manrope, Segoe UI, sans-serif`;
+    const rg = r.regime, t = `${rg.title}  |  targets ${rg.r_range}`; g.font = `700 ${fs + 2}px IBM Plex Sans, Segoe UI, sans-serif`;
     const tw = g.measureText(t).width + 20; g.fillStyle = "rgba(15,19,24,.88)"; g.fillRect(8, 8, tw, fs * 2.2); g.fillStyle = rg.color; g.fillText(t, 18, 8 + fs * 1.1);
   };
   im.src = CR.img;

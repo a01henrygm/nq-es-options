@@ -99,6 +99,44 @@ function tvComboPanel() {
       <p class="dim" style="margin:0 0 6px">The clean one: every GEX strike as bars, only the key levels of the day (flips, walls, HOD / LOD, projected HOD / LOD, stacks, your levels) and the straddle drawn as a band, with how much of it today's move has used. It takes the same copy as above (Copy NDX combined, or QQQ / SPX), so one copy feeds both.</p>
       <details class="adv"><summary>Once: add Q DATA Day Map to TradingView</summary><div class="body"><div class="actions"><button data-dm="1">Copy the indicator</button><button data-dmdl="1">Download .pine</button></div></div></details></div></div>`;
 }
+// ---- 1.43.0: Q DATA Pro - one clean indicator, a paste box per symbol, each box only draws on its own chart ----
+const PROCHART = { NDX: "NQ / MNQ", QQQ: "NQ / MNQ (converted)", SPX: "ES / MES" };
+async function proCopy(t, btn) {
+  const old = btn.textContent; btn.disabled = true; btn.textContent = "Copying...";
+  try {
+    const r = await tvFetch("/tv/pro/levels", { ticker: t }, {});
+    try { await copyText(r.text); } catch (e) { showText(`Q DATA Pro: ${t} levels`, r.text); }
+    TV2.copied["pro:" + t] = Date.now(); tv2Save();
+    btn.textContent = `Copied ${r.levels} ${t} levels`;
+    const h = document.getElementById("tvp_" + t);
+    if (h) h.innerHTML = `Draws on <b>${esc(r.roots)}</b> only. Data ${new Date(r.data_as_of).toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit", hour12: false })} ET.<br>`
+      + Object.entries(r.counts || {}).map(([k, n]) => `<span class="pchip">${esc((r.layers || {})[k] || k)} <b>${n}</b></span>`).join(" ");
+  } catch (e) { btn.textContent = old; alert(`Could not copy the ${t} levels: ` + (e.msg || e.message)); }
+  setTimeout(() => { btn.disabled = false; btn.textContent = old; }, 5000);
+}
+async function proScript(btn, dl) {
+  try {
+    const r = await tvFetch("/tv/pro/script", {});
+    if (dl) { download(r.filename, r.code); btn.textContent = "Downloaded"; return; }
+    try { await copyText(r.code); btn.textContent = "Copied the indicator"; } catch (e) { showText(r.title, r.code); }
+  } catch (e) { alert("Could not get Q DATA Pro: " + (e.msg || e.message)); }
+}
+function tvProPanel() {
+  const list = comboList();
+  if (!list.length) return "";
+  const at = t => { const c = TV2.copied["pro:" + t]; return c ? new Date(c).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false }) : "not yet"; };
+  const box = { NDX: 1, QQQ: 2, SPX: 3 };
+  const col = ([t]) => `<div class="tvqcol procol"><div class="prohead"><span class="fk">BOX ${box[t] || 4}</span><b>${t}</b><span class="dim">${esc(PROCHART[t] || "")}</span></div>
+      <div class="actions"><button class="go" data-pc="${t}">Copy ${t}</button></div>
+      <p class="hint" style="margin:4px 0 0">Last copy: ${at(t)}. <span id="tvp_${t}"></span></p></div>`;
+  return `<div class="panel tvcard pro"><h2>Q DATA Pro <span class="newtag">NEW</span></h2>
+      <p class="dim" style="margin:0 0 8px">One clean indicator with a paste box per symbol. A box only draws on its own chart (NDX and QQQ on NQ, SPX on ES), so you can paste all three and nothing shows up on the wrong chart.
+      Layers: gamma flip, expected move 1 / 2 / 3 SD (no straddle), call and put wall zones, 0DTE call and put walls, GEX zones, the biggest GEX strikes (only those get a zone and label),
+      charm, vanna, activity stacks of 5+, stack zones, the heaviest volume strikes and the 8 newest volume strikes. Each one has its own switch.</p>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">${list.map(col).join("")}</div>
+      <details class="adv"><summary>Once: add Q DATA Pro to TradingView</summary><div class="body"><div class="actions"><button data-ps="1">Copy the indicator</button><button data-psdl="1">Download .pine</button></div>
+        <p class="hint">Pine Editor &gt; new script &gt; select all &gt; paste &gt; Save &gt; Add to chart. Then paste each copy into its box (Box 1 NDX, Box 2 QQQ, Box 3 SPX). Add the same indicator on your ES chart too: it shows only the SPX box there.</p></div></details></div>`;
+}
 // GEX levels of an earlier day, for backtesting on TradingView (1.29.0)
 async function tvCopyDay(day, btn) {
   if (!day) return;
@@ -222,6 +260,7 @@ R.tv = async function () {
   const kinds = [...g.kinds, ...(g.hidden_kinds || [])].map(k => ({ ...k, ind: "GEX" })).concat([...l.kinds, ...(l.hidden_kinds || [])].map(k => ({ ...k, ind: "Levels" })));
   $("view").innerHTML = `<div class="panel pagehead"><h2>TradingView</h2>
       <p style="max-width:90ch">Paste-in indicators: Q DATA GEX and Q DATA Levels, or both in one with Q DATA All Tabs. Add each once, then paste new levels when Q DATA tells you they changed. Each level starts on the candle of the <b>options data time</b> it first appeared; when a level moves, the old spot stays faded with a step to the new price. Levels near price are see-through zones, farther ones thin lines, and every label says what price should do there. Colors are made for a white chart.</p></div>
+    ${tvProPanel()}
     ${tvComboPanel()}
     ${tvQuickPanel()}
     <div class="tvgrid">${card("gex", g)}${card("lv", l)}${allCard}</div>
@@ -243,6 +282,9 @@ R.tv = async function () {
   v.querySelectorAll("[data-copy]").forEach(b => b.onclick = async () => { await tvCopy(b.dataset.copy, b); });
   v.querySelectorAll("[data-q]").forEach(b => b.onclick = () => tvQuickCopy(b.dataset.q, b.dataset.k, b));
   v.querySelectorAll("[data-cc]").forEach(b => b.onclick = () => comboCopy(b.dataset.cc, b));
+  v.querySelectorAll("[data-pc]").forEach(b => b.onclick = () => proCopy(b.dataset.pc, b));
+  v.querySelectorAll("[data-ps]").forEach(b => b.onclick = () => proScript(b, false));
+  v.querySelectorAll("[data-psdl]").forEach(b => b.onclick = () => proScript(b, true));
   v.querySelectorAll("[data-cs]").forEach(b => b.onclick = () => comboScript(b.dataset.cs, b, false));
   v.querySelectorAll("[data-csdl]").forEach(b => b.onclick = () => comboScript(b.dataset.csdl, b, true));
   v.querySelectorAll("[data-dm]").forEach(b => b.onclick = () => dayMapScript(b, false));

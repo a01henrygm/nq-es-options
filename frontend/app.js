@@ -80,8 +80,9 @@ const FAMILIES = [["flip", "Gamma flip", ["gamma_flip"], "#ffc400"], ["gex", "GE
   ["vanna", "Vanna (est.)", ["vanna_pos_zone", "vanna_neg_zone"], "#c77dff"], ["dex", "Dealer delta (est.)", ["dex_pos_zone", "dex_neg_zone"], "#4cc9f0"],
   ["new", "New positions", ["new_call_zone", "new_put_zone"], "#b5e48c"], ["iv", "IV walls", ["iv_vega_wall", "iv_spike", "iv_skew_flip"], "#a3e635"], ["mine", "My levels", ["custom"], "#ffffff"]];
 const ALLCATS = new Set(FAMILIES.flatMap(f => f[2]));
-const GROUPS = [["Today", ["home", "gameplan", "levels", "bias", "session", "regime", "earnings", "levelmap", "playbook", "stackmap", "chartread", "hodlod", "quant", "overview", "sheet"]], ["Options", ["chain", "gex", "zerodte", "flip", "flows", "oi", "volume", "heatmap", "imap", "preopen"]],
-  ["Volatility", ["vix", "iv", "surface", "move", "delta"]], ["Review", ["journal", "scorecard", "react", "flow", "events", "history", "replay"]], ["App", ["tv", "stratqs", "status", "phone"]]];
+const GROUPS = [["Desk", ["home", "gameplan", "levels", "bias", "playbook", "overview", "sheet"]], ["Maps", ["levelmap", "stackmap", "chartread", "hodlod", "quant", "session", "regime"]],
+  ["Options", ["chain", "gex", "zerodte", "flip", "flows", "delta", "oi", "volume", "heatmap", "imap", "preopen"]], ["Volatility", ["vix", "iv", "surface", "move", "earnings"]],
+  ["Review", ["journal", "scorecard", "react", "flow", "events", "history", "replay"]], ["System", ["tv", "stratqs", "status", "phone"]]];
 const HELP = {
   imap: ["A time x strike map of one exposure through the day: GEX, dealer delta (DEX), charm, vanna, volume or open interest. Each column is one interval, each row a strike in futures points, brighter = bigger. Price runs through it as a white line, with the gamma flip and walls.", "Switch the measure with the buttons, pick any stored day, all expiries or 0DTE only, and the interval (every snapshot up to 30 minutes). Tap the chart to zoom. Delta exposure, charm, vanna, volume and open interest are saved over time from 1.30.0 on; GEX works for every stored day."],
   stratqs: ["Everything for the Q DATA Gamma Strategy, a TradingView strategy that trades only from Q DATA's levels: the current gamma regime and the levels it will use, one copy button for each of its two paste boxes, past days for backtesting, the strategy script and the setup steps.", "The regime decides the playbook: above the gamma flip it fades levels, below it it trades breaks. It also fades the projected HOD / LOD, trades stack zones by their HOLD / BREAK read and plays the afternoon pin toward the biggest 0DTE strike. After pasting new levels, re-create the TradingView alert."],
@@ -134,9 +135,11 @@ function addHelp() {
   const h2 = first.querySelector("h2"); if (!h2) return;
   h2.insertAdjacentElement("afterend", p); (first.querySelector(".metabar") || p).insertAdjacentElement("afterend", d);
 }
-const LAY = (t, o = {}) => Object.assign({ title: { text: t, x: 0, xanchor: "left", font: { size: 14, color: "#E7ECF5", family: "Manrope, Segoe UI, sans-serif" } }, paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "rgba(0,0,0,0)",
-  font: { color: "#AEB7CC", family: "Manrope, Segoe UI, sans-serif", size: 12 }, hoverlabel: { bgcolor: "#162036", bordercolor: "#2A3554", font: { color: "#E7ECF5" } },
-  margin: { l: 60, r: 20, t: 44, b: 80 }, xaxis: { gridcolor: "#1E2840", zerolinecolor: "#2A3554" }, yaxis: { gridcolor: "#1E2840", zerolinecolor: "#2A3554" }, legend: { orientation: "h", y: -0.22, x: 0 } }, o);
+const LAY = (t, o = {}) => Object.assign({ title: { text: t, x: 0, xanchor: "left", font: { size: 12, color: "#FFA028", family: "IBM Plex Mono, Consolas, monospace" } }, paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "#050505",
+  font: { color: "#B8B8B8", family: "IBM Plex Mono, Consolas, monospace", size: 11 }, hoverlabel: { bgcolor: "#0A0A0A", bordercolor: "#FFA028", font: { color: "#F2F2F2", family: "IBM Plex Mono, Consolas, monospace" } },
+  colorway: ["#FFA028", "#4DA3FF", "#00D26A", "#FF4D4D", "#C77DFF", "#F2F2F2", "#00E5FF", "#FFD84D"],
+  margin: { l: 60, r: 20, t: 40, b: 80 }, xaxis: { gridcolor: "#1A1A1A", zerolinecolor: "#3A3A3A", linecolor: "#2A2A2A", tickfont: { color: "#9A9A9A" } },
+  yaxis: { gridcolor: "#1A1A1A", zerolinecolor: "#3A3A3A", linecolor: "#2A2A2A", tickfont: { color: "#9A9A9A" } }, legend: { orientation: "h", y: -0.22, x: 0, font: { color: "#C8C8C8" } } }, o);
 const PCFG = { displayModeBar: "hover", displaylogo: false, scrollZoom: true, responsive: true, doubleClick: "reset+autosize", modeBarButtonsToRemove: ["select2d", "lasso2d", "toggleSpikelines"] };
 const ZOOM = {};                                        // zoom and rotation you set on each chart, kept across the automatic refreshes
 const DEFAULT_EYE = { x: 1.55, y: -1.75, z: 0.85 };
@@ -955,9 +958,102 @@ async function scenariosPanel() {
   $("view").appendChild(box);
 }
 
+// ---- 1.43.0: terminal navigation - six function groups (Alt+1..6), a strip of functions with their codes, a command line (/ or Ctrl+K),
+// a monitor of every symbol, a status line with the New York clock and a wire of the open symbol's level changes ----
+const CODES = { home: "HOME", gameplan: "PLAN", levels: "KEY", bias: "BIAS", playbook: "PLAY", overview: "ALL", sheet: "PRE",
+  levelmap: "LMAP", stackmap: "STK", chartread: "READ", hodlod: "HL", quant: "QNT", session: "SESS", regime: "REG",
+  chain: "CHN", gex: "GEX", zerodte: "0DTE", flip: "FLIP", flows: "CV", delta: "DEX", oi: "OI", volume: "VOL", heatmap: "HEAT", imap: "IMAP", preopen: "OVN",
+  vix: "VIX", iv: "IV", surface: "SURF", move: "EM", earnings: "ERN",
+  journal: "JRNL", scorecard: "SCOR", react: "REAC", flow: "UVOL", events: "EVT", history: "HIST", replay: "RPLY",
+  tv: "TV", stratqs: "STRAT", status: "STAT", phone: "PHN" };
+const groupOf = t => GROUPS.find(([, ks]) => ks.includes(t)) || GROUPS[0];
+const NAV = { g: null, last: {}, sel: 0, items: [], mon: {} };
+function buildNav() {
+  const nameOf = Object.fromEntries(TABS);
+  if (!NAV.g) NAV.g = groupOf(S.tab)[0];
+  $("fkeys").innerHTML = GROUPS.map(([gn, ks], i) => `<button data-g="${esc(gn)}" class="${gn === NAV.g ? "on" : ""}${ks.includes(S.tab) ? " here" : ""}" title="${esc(gn)} (Alt+${i + 1})"><span class="fk">${i + 1}</span>${esc(gn.toUpperCase())}</button>`).join("");
+  const ks = (GROUPS.find(([gn]) => gn === NAV.g) || GROUPS[0])[1];
+  $("tabs").innerHTML = ks.map(k => `<button data-t="${k}" class="${k === S.tab ? "on" : ""}" title="${esc(nameOf[k])} (type ${CODES[k] || ""})"><span class="code">${CODES[k] || ""}</span><span class="tn">${esc(nameOf[k])}</span></button>`).join("");
+}
+function syncNav() { NAV.g = groupOf(S.tab)[0]; NAV.last[NAV.g] = S.tab; buildNav(); }
+function openGroup(gn) {
+  const g = GROUPS.find(([n]) => n === gn); if (!g) return;
+  NAV.g = gn; goTab(NAV.last[gn] && g[1].includes(NAV.last[gn]) ? NAV.last[gn] : g[1][0]);
+}
+function cmdMatches(q) {
+  q = q.trim().toUpperCase(); if (!q) return [];
+  const syms = [...$("u").options].map(o => ({ kind: "sym", u: o.value, code: o.textContent.toUpperCase(), name: "Switch symbol to " + o.textContent }));
+  const fns = TABS.map(([k, n]) => ({ kind: "tab", k, code: CODES[k] || k.toUpperCase(), name: n, grp: groupOf(k)[0] }));
+  const score = x => x.code === q ? 0 : x.code.startsWith(q) ? 1 : x.name.toUpperCase().startsWith(q) ? 2 : x.name.toUpperCase().includes(q) ? 3 : 9;
+  return [...syms, ...fns].map(x => [score(x), x]).filter(([s]) => s < 9).sort((a, b) => a[0] - b[0]).map(([, x]) => x).slice(0, 9);
+}
+function cmdShow() {
+  const v = $("cmd").value, parts = v.trim().toUpperCase().split(/\s+/);
+  const symFirst = parts.length > 1 && [...$("u").options].some(o => o.textContent.toUpperCase() === parts[0]);
+  NAV.items = cmdMatches(symFirst ? parts.slice(1).join(" ") : v);
+  NAV.sym = symFirst ? [...$("u").options].find(o => o.textContent.toUpperCase() === parts[0]).value : null;
+  NAV.sel = Math.min(NAV.sel, Math.max(0, NAV.items.length - 1));
+  const L = $("cmdlist");
+  L.hidden = !NAV.items.length;
+  L.innerHTML = NAV.items.map((x, i) => `<div class="ci${i === NAV.sel ? " on" : ""}" data-ci="${i}"><span class="code">${esc(x.code)}</span><span>${esc(x.name)}</span><span class="dim">${x.kind === "sym" ? "SECURITY" : esc((x.grp || "").toUpperCase())}${NAV.sym && x.kind === "tab" ? " - " + esc(NAV.sym.replace(/^_/, "")) : ""}</span></div>`).join("");
+}
+async function cmdRun(x) {
+  if (!x) return;
+  $("cmd").value = ""; $("cmdlist").hidden = true; $("cmd").blur(); NAV.sel = 0;
+  if (NAV.sym && NAV.sym !== S.u) { S.u = NAV.sym; $("u").value = S.u; await loadExps(); }
+  NAV.sym = null;
+  if (x.kind === "sym") { S.u = x.u; $("u").value = S.u; await loadExps(); render(); return; }
+  goTab(x.k);
+}
+function navWire() {
+  $("fkeys").onclick = e => { const b = e.target.closest && e.target.closest("[data-g]"); if (b) openGroup(b.dataset.g); };
+  const c = $("cmd");
+  c.oninput = () => { NAV.sel = 0; cmdShow(); };
+  c.onfocus = () => { if (c.value) cmdShow(); };
+  c.onblur = () => setTimeout(() => { $("cmdlist").hidden = true; }, 150);
+  c.onkeydown = e => {
+    if (e.key === "ArrowDown") { NAV.sel = Math.min(NAV.items.length - 1, NAV.sel + 1); cmdShow(); e.preventDefault(); }
+    else if (e.key === "ArrowUp") { NAV.sel = Math.max(0, NAV.sel - 1); cmdShow(); e.preventDefault(); }
+    else if (e.key === "Enter") { cmdShow(); cmdRun(NAV.items[NAV.sel]); e.preventDefault(); }
+    else if (e.key === "Escape") { c.value = ""; $("cmdlist").hidden = true; c.blur(); }
+  };
+  $("cmdlist").onmousedown = e => { const d = e.target.closest("[data-ci]"); if (d) { e.preventDefault(); cmdRun(NAV.items[+d.dataset.ci]); } };
+  document.addEventListener("keydown", e => {
+    const t = e.target, typing = t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable);
+    if ((e.key === "/" && !typing) || (e.key.toLowerCase() === "k" && (e.ctrlKey || e.metaKey))) { e.preventDefault(); c.focus(); c.select(); return; }
+    if (e.altKey && !e.ctrlKey && /^[1-6]$/.test(e.key)) { e.preventDefault(); openGroup(GROUPS[+e.key - 1][0]); }
+  });
+  const tickClock = () => { $("sbclock").textContent = "NY " + new Date().toLocaleTimeString("en-US", { timeZone: "America/New_York", hour12: false }); };
+  tickClock(); setInterval(tickClock, 1000);
+  wireTick(); setInterval(wireTick, 90000);
+}
+function monitorDraw(st) {
+  const us = st.underlyings || {};
+  $("monitor").innerHTML = Object.entries(us).map(([u, x]) => {
+    const prev = NAV.mon[u], dir = prev != null && x.spot != null ? Math.sign(x.spot - prev) : 0;
+    if (x.spot != null) NAV.mon[u] = x.spot;
+    const ds = (x.data_status || "").replace(/_/g, " ");
+    return `<button class="mon${u === S.u ? " on" : ""}${dir > 0 ? " up" : dir < 0 ? " dn" : ""}" data-mu="${esc(u)}" title="Switch to ${esc(u.replace(/^_/, ""))}">
+      <span class="ms">${esc(u.replace(/^_/, ""))}</span><b>${x.spot != null ? fmt(x.spot, 2) : "-"}</b><span class="md ${esc(x.data_status || "")}">${esc(ds.toUpperCase())}</span></button>`;
+  }).join("") + `<span class="monnote">${esc(String(st.market_state || "").replace(/_/g, " ").toUpperCase())}</span>`;
+  $("monitor").querySelectorAll("[data-mu]").forEach(b => b.onclick = async () => { S.u = b.dataset.mu; $("u").value = S.u; await loadExps(); render(); });
+  const x = us[S.u];
+  $("sbsym").innerHTML = x ? `<b>${esc(S.u.replace(/^_/, ""))}</b> ${x.spot != null ? fmt(x.spot, 2) : "-"} <span class="dim">${esc((x.data_status || "").replace(/_/g, " "))}</span>` : "";
+}
+async function wireTick() {
+  if (!S.u) return;
+  try {
+    const r = await fetch(`/api/tv/log?underlying=${encodeURIComponent(S.u)}`); if (!r.ok) return;
+    const j = await r.json(), ev = (j.events || []).filter(e => e.action !== "session").slice(0, 14);
+    $("wire").innerHTML = ev.length ? ev.map(e => `<span class="wi"><b>${esc(e.time_et || "")}</b> ${esc(S.u.replace(/^_/, ""))} ${esc(e.text)}</span>`).join("")
+      : `<span class="dim">No level changes yet today for ${esc(S.u.replace(/^_/, ""))}.</span>`;
+    $("wire").classList.toggle("run", ev.length > 2);
+  } catch (e) { /* the wire just stays as it was */ }
+}
 async function render() {
   if (S.busy) { S.again = true; return; }                  // something changed while a refresh was running: run again right after it
   S.busy = true; $("clock").textContent = "Updating...";
+  syncNav();
   saveUI(); reportWindow();
   try { await R[S.tab](); } catch (e) { showError(e); } finally { S.busy = false; }
   if (S.again) { S.again = false; return render(); }
@@ -1009,7 +1105,7 @@ async function alertTick() {
 async function boot() {
   const nameOf = Object.fromEntries(TABS);
   if (!nameOf[S.tab]) S.tab = "levels";
-  $("tabs").innerHTML = GROUPS.map(([g, ks]) => `<div class="grp"><span class="gl">${g}</span>${ks.map(k => `<button data-t="${k}" class="${k === S.tab ? "on" : ""}">${TABICON[k] ? `<img class="ti" src="icons/${TABICON[k]}.png" alt="">` : ""}${nameOf[k]}</button>`).join("")}</div>`).join("");
+  buildNav(); navWire();
   $("conv").value = S.savedConv || "standard"; if (S.savedMethod) $("method").value = S.savedMethod;
   $("zm").onclick = () => { S.zoom = Math.max(0.8, +(S.zoom - 0.1).toFixed(2)); applyZoom(); saveUI(); };
   $("zp").onclick = () => { S.zoom = Math.min(1.7, +(S.zoom + 0.1).toFixed(2)); applyZoom(); saveUI(); };
@@ -1059,6 +1155,7 @@ async function desktopTick() {
 function setState(st) {
   $("mstate").textContent = "Market " + st.market_state.replace(/_/g, " "); $("mstate").className = "badge " + st.market_state;
   const x = (st.underlyings || {})[S.u];
+  monitorDraw(st);
   $("tick").innerHTML = x && x.spot != null ? `<b>${fmt(x.spot, 2)}</b><span class="sub">${esc(S.u.replace(/^_/, ""))}${x.data_status ? ", " + esc(x.data_status.replace(/_/g, " ")) : ""}</span>` : "";
 }
 loadUI();
