@@ -804,6 +804,40 @@ def register(app, h, q, tab_parts):
                         f"Expected move: {src} {'+' if sg > 0 else '-'} {k} x {sig:,.1f} (1 SD of the day). About {['68', '95', '99.7'][k - 1]}% of days stay inside.",
                         sg * k, "expected_move")
             info.append(("1 SD of the day", f"{sig:,.1f} index pts from the {src}"))
+        # 1.44.0: projected HOD / LOD (50 / 80 / 95% of random-walk paths from here, with the move left in the day)
+        try:
+            hl = qt.hodlod(c.get("open"), c.get("hi"), c.get("lo"), spot, c.get("sig_open"), c.get("sig_rem"))
+            pr = hl.get("projection") if hl.get("available") else None
+            for side, sg in (("hod", 1), ("lod", -1)):
+                for key in ("p50", "p80", "p95"):
+                    v = (pr or {}).get(side, {}).get(key)
+                    w = key[1:]
+                    add("HL", v, None, None, f"PROJ {side.upper()} {w}%",
+                        f"Projected {'high' if sg > 0 else 'low'} of the day: {w}% of random-walk paths from here {'top out at or below' if sg > 0 else 'bottom out at or above'} this price.",
+                        sg * int(w), "hod" if sg > 0 else "lod", "-")
+            if pr:
+                info.append(("Move left today", f"{c['sig_rem']:,.1f} index pts (1 SD)"))
+        except Exception:
+            log.exception("pro: hod / lod failed")
+        # 1.44.0: quant targets - the gamma playbook's targets and the Monte Carlo high / low of the day
+        try:
+            qj = q.quant(u, convention, None, "auto")["data"]
+            pbq = qj.get("playbook") or {}
+            for tg in pbq.get("targets") or []:
+                side = tg.get("side")
+                ch = tg.get("chance")
+                add("PT", tg.get("price"), None, None, "TARGET " + (tg.get("label") or "").split(" (")[0].upper(),
+                    f"{pbq.get('title', 'Playbook')} target: {tg.get('label')}." + (f" Chance today {ch * 100:.0f}%." if ch is not None else ""),
+                    1 if side == "long" else -1 if side == "short" else 0, "playbook")
+            mc = qj.get("monte_carlo") or {}
+            if mc.get("available"):
+                for side, sg, keys in (("hod", 1, (("p50", 50), ("p80", 80), ("p95", 95))), ("lod", -1, (("p50", 50), ("p20", 80), ("p05", 95)))):
+                    for key, w in keys:
+                        add("MC", (mc.get(side) or {}).get(key), None, None, f"MC {side.upper()} {w}%",
+                            f"Monte Carlo: {w}% of simulated paths make their {'high at or below' if sg > 0 else 'low at or above'} this by the close.",
+                            sg * w, "monte_carlo", "-")
+        except Exception:
+            log.exception("pro: quant targets failed")
         # call / put wall zones, GEX zones, charm, vanna, heaviest volume: the app's own level list
         try:
             j = h.levels_payload(u, convention, "auto", "gex_call_zone,gex_put_zone,gex_pos_zone,gex_neg_zone,charm_sell_zone,charm_buy_zone,vanna_pos_zone,vanna_neg_zone",
@@ -857,7 +891,7 @@ def register(app, h, q, tab_parts):
                 host["label"] = f"{host['label']} {txt}"
                 host["tip"] = f"{host['tip']} Strike {k_:,.0f} inside holds {txt} GEX."
                 continue
-            lo, hi = gexz(k_, reach=0)
+            lo, hi = pro.strike_band(k_, ks, pro.STRIKE_FRAC)
             add("GS", k_, lo, hi, f"GEX {txt}", f"Strike {k_:,.0f}: net dealer gamma {txt} ({abs(g) / mx * 100:.0f}% of the biggest strike). "
                 + ("Positive: price tends to stick." if g > 0 else "Negative: price can speed up through it."), g / mx * 100, "gex_concentration")
         # activity stacks: only 5+ measures piled up
@@ -880,7 +914,7 @@ def register(app, h, q, tab_parts):
         # volume: the heaviest strikes today, and where the most volume came in lately
         vol = pro.volume_by_strike(snap.contracts)
         for i, (k_, v_) in enumerate(sorted(vol.items(), key=lambda kv: -kv[1])[:pro.HEAVY_N]):
-            lo, hi = pro.strike_band(k_, ks)
+            lo, hi = pro.strike_band(k_, ks, pro.STRIKE_FRAC)
             add("VH", k_, lo, hi, f"VOL #{i + 1} {pro.short_count(v_)}", f"Strike {k_:,.0f}: {v_:,.0f} contracts today, #{i + 1} by volume.", i + 1, "volume")
         old = older_snapshot(u, snap, recent_min)
         if old is not None:
@@ -890,7 +924,7 @@ def register(app, h, q, tab_parts):
             rec = pro.recent_by_trade_time(snap.contracts, data_t - timedelta(minutes=recent_min))
             since = f"the last {recent_min} min (by last trade time)"
         for i, (k_, v_) in enumerate(sorted(rec.items(), key=lambda kv: -kv[1])[:pro.RECENT_N]):
-            lo, hi = pro.strike_band(k_, ks)
+            lo, hi = pro.strike_band(k_, ks, pro.STRIKE_FRAC)
             add("VR", k_, lo, hi, f"NEW VOL #{i + 1} +{pro.short_count(v_)}", f"Strike {k_:,.0f}: +{v_:,.0f} contracts since {since}, #{i + 1} of the newest volume.",
                 i + 1, "volume")
         if rec:

@@ -1,4 +1,4 @@
-"""Q DATA Pro (1.43.0): one clean paste-in TradingView indicator with a part for every symbol (NDX, QQQ, SPX).
+"""Q DATA Pro (1.43.0, merged zones + HOD / LOD + quant targets in 1.44.0): one clean paste-in TradingView indicator with a part for every symbol (NDX, QQQ, SPX).
 
 Each part only draws on its own chart: the text says which chart roots it belongs to (NQ / MNQ when the levels were converted to
 NQ points, NDX when they are still index points), and the indicator checks the chart before drawing anything.
@@ -9,23 +9,26 @@ Only the layers asked for, each its own switch in the indicator:
   GZ  GEX zones (+ / -)                  GS  the biggest GEX strikes, the only strikes that get a zone (the labeled ones)
   CH  charm            VA  vanna         AS  activity stacks (5+ measures piled up)
   SZ  stack zones (Stack map)            VH  heaviest volume strikes   VR  where the most volume came in lately
+  HL  projected HOD / LOD 50/80/95%      PT  playbook targets          MC  Monte Carlo HOD / LOD 50/80/95%   (1.44.0)
+The indicator merges every zone that overlaps another (across the NDX and QQQ boxes too) into one zone with one label, and draws
+the live high / low of day from the chart itself.
 
 The text (one record per line, fields split by |):
   P|3|<ticker>|<chart roots, comma list>|<units>|<made ET>|<data time ms>
   Z|<layer>|<mid>|<low>|<high>|<start ms>|<read H C B ->|<strength>|<label>|<hover>
   R|<name>|<value>                                                     info box rows
-strength: EM = signed SD (+1..+3 / -1..-3), GS = signed % of the biggest strike, AS = how many measures, VH / VR = rank,
+strength: EM = signed SD (+1..+3 / -1..-3), HL / MC = signed percent (+50 HOD .. -95 LOD), PT = +1 long / -1 short / 0 either, GS = signed % of the biggest strike, AS = how many measures, VH / VR = rank,
 GZ / CH / VA = +1 or -1 (side), everything else 0.
 """
 from __future__ import annotations
 
 import re
 
-VERSION = "1.43.0"
+VERSION = "1.44.0"
 LAYERS = {
     "FL": "Gamma flip", "EM": "Expected move", "CW": "Call wall", "PW": "Put wall", "C0": "0DTE call wall", "P0": "0DTE put wall",
     "GZ": "GEX zones", "GS": "GEX strikes", "CH": "Charm", "VA": "Vanna", "AS": "Activity stack", "SZ": "Stack zones",
-    "VH": "Heavy volume", "VR": "Recent volume",
+    "VH": "Heavy volume", "VR": "Recent volume", "HL": "Projected HOD / LOD", "PT": "Playbook targets", "MC": "Monte Carlo HOD / LOD",
 }
 TICKERS = {"NDX": "_NDX", "QQQ": "QQQ", "SPX": "_SPX"}
 INDEX_ROOT = {"NDX": "NDX", "QQQ": "QQQ", "SPX": "SPX"}
@@ -36,6 +39,7 @@ STACK_MIN = 5            # activity stacks: only 5+ measures piled up
 GEX_STRIKES = 30         # biggest GEX strikes sent (the indicator labels and zones its own top N of these)
 HEAVY_N = 6              # heaviest volume strikes
 RECENT_N = 8             # strikes where the most volume came in lately
+STRIKE_FRAC = 0.6        # 1.44.0: a strike's zone is 60% of the strike spacing, so next-door strikes leave a gap (no wall of color)
 
 
 def f(text, n=None) -> str:
@@ -116,11 +120,11 @@ def short_count(v: float) -> str:
     return f"{a / 1e6:.1f}M" if a >= 1e6 else f"{a / 1e3:.1f}K" if a >= 1e3 else f"{a:.0f}"
 
 
-def strike_band(k: float, ks: list) -> tuple:
-    """Half a strike step each side of a strike."""
+def strike_band(k: float, ks: list, frac: float = 1.0) -> tuple:
+    """Half a strike step each side of a strike, times frac (1.44.0: strikes use 0.6 so next-door strikes no longer touch)."""
     i = min(range(len(ks)), key=lambda j: abs(ks[j] - k)) if ks else None
     if i is None or len(ks) < 2:
         return k, k
     dn = (ks[i] - ks[i - 1]) / 2 if i > 0 else (ks[1] - ks[0]) / 2
     up = (ks[i + 1] - ks[i]) / 2 if i < len(ks) - 1 else dn
-    return k - dn, k + up
+    return k - dn * frac, k + up * frac

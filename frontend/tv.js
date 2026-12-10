@@ -132,7 +132,8 @@ function tvProPanel() {
   return `<div class="panel tvcard pro"><h2>Q DATA Pro <span class="newtag">NEW</span></h2>
       <p class="dim" style="margin:0 0 8px">One clean indicator with a paste box per symbol. A box only draws on its own chart (NDX and QQQ on NQ, SPX on ES), so you can paste all three and nothing shows up on the wrong chart.
       Layers: gamma flip, expected move 1 / 2 / 3 SD (no straddle), call and put wall zones, 0DTE call and put walls, GEX zones, the biggest GEX strikes (only those get a zone and label),
-      charm, vanna, activity stacks of 5+, stack zones, the heaviest volume strikes and the 8 newest volume strikes. Each one has its own switch.</p>
+      charm, vanna, activity stacks of 5+, stack zones, the heaviest volume strikes, the 8 newest volume strikes, projected HOD / LOD and quant targets (playbook targets and Monte Carlo HOD / LOD), plus the live high and low of day from the chart. Each one has its own switch.
+      Zones that overlap (NDX and QQQ together) are merged into one zone with one label. <b>1.44.0: re-add the indicator once</b> (Copy the indicator below), then paste fresh copies.</p>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">${list.map(col).join("")}</div>
       <details class="adv"><summary>Once: add Q DATA Pro to TradingView</summary><div class="body"><div class="actions"><button data-ps="1">Copy the indicator</button><button data-psdl="1">Download .pine</button></div>
         <p class="hint">Pine Editor &gt; new script &gt; select all &gt; paste &gt; Save &gt; Add to chart. Then paste each copy into its box (Box 1 NDX, Box 2 QQQ, Box 3 SPX). Add the same indicator on your ES chart too: it shows only the SPX box there.</p></div></details></div>`;

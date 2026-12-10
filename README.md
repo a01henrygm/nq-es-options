@@ -33,6 +33,19 @@ Symbols differ by source: Cboe uses `_NDX` and `_SPX`; Massive uses `QQQ` and `S
 index options). Set them with `CBOE_UNDERLYINGS` and `MASSIVE_UNDERLYINGS` in `.env`. Futures prices and the basis you type
 on the Levels tab are shared by both sources.
 
+## New in 1.44.0
+
+- **Q DATA Pro: overlapping zones are merged.** Every zone that overlaps another, from any box (NDX and QQQ together), becomes
+  one zone with one label: `x4  CALL WALL / QQQ CALL WALL / GEX +1.2B +1  21,440-21,468  HOLD`. The most important level
+  leads (walls, then 0DTE walls, flip, HOD / LOD, GEX), its color and read are the zone's, and hovering the label lists every
+  level inside with its price. A thin line still marks each exact level. New settings group "4. Merge overlapping zones": on / off,
+  also merge zones closer than X points, the biggest merged zone (auto 0.15% of price), how many names a label shows.
+  Labels that sit close to the one below move further right so they no longer print on top of each other.
+- **HOD / LOD.** The live high and low of day, tracked on the chart itself (from the 9:30 open, or the 6 pm Globex open), and
+  the projected HOD / LOD (50 / 80 / 95% of paths from here) from the copy.
+- **Quant targets.** The Quant lab's gamma playbook targets and its Monte Carlo HOD / LOD (50 / 80 / 95%), each with its own switch.
+- Re-add Q DATA Pro on TradingView once (TradingView tab > Q DATA Pro > Copy the indicator), then paste fresh copies.
+
 ## New in 1.43.0
 
 - **New look: Q DATA Terminal.** Black screen, amber labels, white figures, monospaced numbers, square panels.

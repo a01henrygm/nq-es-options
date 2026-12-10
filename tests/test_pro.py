@@ -18,6 +18,7 @@ def test_script_is_plain_ascii_with_four_boxes_and_a_chart_check():
     assert 'asMin = input.int(5' in code and 'vrN  = input.int(8' in code       # stacks of 5+ and the 8 newest volume strikes
     assert "straddle" not in code.lower().replace("no straddle", "")
     assert pro.VERSION in code
+    assert "mergeOn" in code and "drawAll(all" in code and "onDay" in code and "onHL" in code and "onPT" in code and "onMC" in code
 
 
 def test_chart_roots():
@@ -51,6 +52,11 @@ def test_pro_levels_have_only_the_asked_layers():
         mid, lo, hi = float(z[2]), float(z[3]), float(z[4])
         assert mid > 0 and (lo == hi == 0 or lo <= mid <= hi)
     assert j["chars"] < pro.MAX_CHARS
+    hl = sorted(float(z[7]) for z in zs if z[1] == "HL")
+    assert hl == [-95, -80, -50, 50, 80, 95]                          # projected HOD / LOD 50 / 80 / 95%
+    mc = sorted(float(z[7]) for z in zs if z[1] == "MC")
+    assert mc == [-95, -80, -50, 50, 80, 95]                          # Monte Carlo HOD / LOD
+    assert any(z[1] == "PT" for z in zs)                              # playbook targets
     assert cl.post("/api/tv/pro/levels", params={"ticker": "SPY"}, json={}).status_code == 422
     assert cl.post("/api/tv/pro/levels", params={"ticker": "SPX"}, json={}).status_code == 404     # not in this test's symbol list
     s = cl.get("/api/tv/pro/script").json()
