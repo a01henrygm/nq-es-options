@@ -8,6 +8,7 @@ import os
 from datetime import timedelta
 from pathlib import Path
 
+NQ_CARRY = 0.0415
 LABEL = "Alpaca (free, close to exact)"
 
 
@@ -66,17 +67,24 @@ class PhoneEngine:
         return True
 
     def nq_carry(self, now) -> float:
-        """NQ / Nasdaq-100: financing minus dividends to the contract's expiry. Read from the SPX options when loaded; the Nasdaq-100 pays
-        about 0.45% a year less in dividends than the S&P 500, so its futures sit that much higher."""
+        """NQ / Nasdaq-100: financing minus dividends to the contract's expiry, times your own correction if you matched it to your chart.
+        4.15% a year is what NQH27's settlements showed against the index's closes (Dec 18 2026: 28,118.25 vs 27,826.76; Dec 21: 28,177.50 vs
+        27,897.92). It is not read from the option quotes: the free ones are altered, and 1% a year of error is about 65 NQ points."""
         import math
         from .services.analytics import year_fraction
-        from .services.mapping import contract_expiry, implied_forward_ratio
-        exp, rate, s = contract_expiry(self.s.futures_contracts["NQ"], now.date()), 0.03, self.col.state.get("_SPX", {}).get("snapshot")
-        if s and s.spot:
-            f = implied_forward_ratio(s.contracts, s.spot, now, contract_expiry(self.s.futures_contracts["ES"], now.date()))
-            if f and 0 <= f["carry"] <= 0.08:
-                rate = f["carry"]
-        return math.exp((rate + 0.0045) * year_fraction(exp, now))
+        from .services.mapping import contract_expiry
+        exp = contract_expiry(self.s.futures_contracts["NQ"], now.date())
+        return math.exp(NQ_CARRY * year_fraction(exp, now)) * float(self.db.get_meta("nq_fix") or 1)
+
+    def match_nq(self, typed: float) -> None:
+        """You typed the price on your chart: keep the small difference from the automatic price as a correction."""
+        from statistics import median
+        old, (q, _t) = json.loads(self.db.get_meta("nq_pairs") or "[]"), self.px.get("QQQ", (None, None))
+        if not old or not q:
+            return
+        fix = float(self.db.get_meta("nq_fix") or 1) * typed / (median(old) * q * self.nq_carry(self.clock()))
+        if 0.97 < fix < 1.03:
+            self.db.set_meta("nq_fix", repr(fix))
 
     def due(self) -> str:
         now = self.clock()
@@ -121,6 +129,10 @@ class PhoneEngine:
             elif m["type"] == "http.response.body":
                 out["body"] += m.get("body", b"")
         await self.app(scope, receive, send)
+        if method == "POST" and path == "/api/futures-price" and out["status"] == 200:
+            j = json.loads(body)
+            if str(j.get("root", "")).upper() == "NQ":
+                self.match_nq(float(j["price"]))
         ct = next((v.decode() for k, v in out["headers"] if k == b"content-type"), "application/json")
         return out["status"], ct, out["body"].decode("utf-8", "replace")
 

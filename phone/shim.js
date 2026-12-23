@@ -58,7 +58,7 @@
     if (have) $id("qp_no").onclick = close;
   }
   function nqSheet() {
-    sheet(`<h2>Set the NQ price</h2><p>Q DATA finds this by itself, but it could not reach the price just now. Type what NQ is trading at, or tap Later and it keeps trying.</p>
+    sheet(`<h2>Match NQ to your chart</h2><p>Type the NQ price on your chart right now, while the stock market is open. Q DATA keeps the difference and stays matched by itself after that.</p>
       <p class="qperr" id="qp_err"></p><label>NQ price<input id="qp_nq" inputmode="decimal" placeholder="for example 24850.25"></label>
       <button class="go" id="qp_ok">Save</button><button id="qp_no">Later</button>`);
     $id("qp_no").onclick = close;

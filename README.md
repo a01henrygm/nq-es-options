@@ -40,7 +40,8 @@ on the Levels tab are shared by both sources.
   Alpaca. It needs an Alpaca account (email only) and its Paper trading API keys, typed into the app once and kept on the iPhone.
   - **Data:** QQQ and SPX options from Alpaca's free indicative feed: close to the real quotes, not exact; trades are 15 minutes late.
     There is no NDX. SPX's price is worked out from its options. QQQ levels become NQ prices by themselves, from a free live
-    Nasdaq-100 price (Hyperliquid XYZ100, no key) and the futures carry implied by the SPX options.
+    Nasdaq-100 price (Hyperliquid XYZ100, no key) and the usual gap between NQ and the index.
+    "Match NQ to my chart" on the Phone access page corrects it to your own chart once.
   - **History** builds up only while the app is open, and is separate from the computer's.
   - Empty on the iPhone: Volatility index, Earnings and Chart read.
 - **Phone layout.** The six groups are a tab bar at the bottom on touch screens. The computer app keeps its layout and its Cboe data.

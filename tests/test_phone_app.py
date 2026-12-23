@@ -127,7 +127,7 @@ def test_nq_is_found_without_typing_it(eng):
     eng.ingest("QQQ", [feed()[0]], [feed()[1]])
     s, j = call(eng, "/api/analytics/levels?underlying=QQQ&key=5")
     z, carry = j["zones"][0], eng.nq_carry(NOW)
-    assert j["mapping"]["available"] and 1.004 < carry < 1.008                                    # about 2 months to NQZ26
+    assert j["mapping"]["available"] and 1.006 < carry < 1.009                                    # about 2 months to NQZ26
     assert z["mapped"]["mapped"] == pytest.approx(z["value"] * 41 * carry, rel=1e-5)
 
 
@@ -150,3 +150,19 @@ def test_faster_gamma_flip_matches_the_plain_formula():
         S = g["price"]
         want = sum(an.SIGNS["standard"][c.right] * an.bs_gamma(S, c.strike, an.year_fraction(c.expiry, NOW), c.iv) * c.oi * 100 * S * S * .01 for c in cons)
         assert g["total_gex"] == pytest.approx(want, rel=1e-6, abs=1e-3)
+
+
+def test_nq_gap_matches_real_settlements(eng):
+    from datetime import datetime
+    from backend.timeutil import ET
+    eng.s.futures_contracts["NQ"] = "NQH27"
+    for d, ndx, nq in ((18, 27826.76, 28118.25), (21, 27897.92, 28177.50)):
+        assert ndx * eng.nq_carry(datetime(2026, 12, d, 16, 0, tzinfo=ET)) == pytest.approx(nq, abs=6)
+
+
+def test_matching_to_the_chart_sticks(eng):
+    eng.set_prices(PRICE); eng.set_index(index_text(24600.0))
+    auto = eng.db.latest_price("NQ")["price"]
+    assert call(eng, "/api/futures-price", "POST", {"root": "NQ", "price": auto + 30})[0] == 200
+    eng.set_index(index_text(24600.0))                                                            # the next automatic refresh
+    assert eng.db.latest_price("NQ")["price"] == pytest.approx(auto + 30, abs=.05)

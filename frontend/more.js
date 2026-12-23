@@ -180,8 +180,8 @@ Object.assign(R, {
         <li>NQ prices: worked out by itself from a free live Nasdaq-100 price (Hyperliquid's XYZ100), usually within 0.1% of the index.</li>
         <li>History builds up only while the app is open. It is kept on this iPhone, separate from the computer app.</li>
         <li>Empty here: Volatility index and Earnings (Alpaca has no data for them) and Chart read.</li></ul>
-        <div class="row"><button class="go" id="ph_keys">Change the Alpaca keys</button></div>`);
-      $("ph_keys").onclick = () => window.QPHONE.keys();
+        <div class="row"><button class="go" id="ph_nq">Match NQ to my chart</button><button id="ph_keys">Change the Alpaca keys</button></div>`);
+      $("ph_keys").onclick = () => window.QPHONE.keys(); $("ph_nq").onclick = () => window.QPHONE.nq();
       return;
     }
     const urls = j.lan_urls.concat(j.tailscale_urls);
