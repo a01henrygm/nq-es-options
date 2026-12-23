@@ -29,6 +29,7 @@ class PhoneEngine:
         self.db = Database(self.s.db_path)
         self.provider = AlpacaProvider(self.s, self.clock)
         self.col = Collector(self.s, self.provider, self.db, self.clock)
+        self.col.wide = {}                                       # {symbol: (time, contracts)} for the surface only
         seed_events(self.db)
         self.px, self.bars_at = {}, None
         self.qmin = {}                                            # QQQ's traded price by minute, to set beside NQ's
@@ -225,6 +226,19 @@ class PhoneEngine:
         new = self.col.run_once(u)
         self.col.state[u]["next_try"] = self.clock() + timedelta(seconds=self.col._interval(u))
         return new
+
+    def wide_urls(self, u: str) -> str:
+        """The rest of the chain, asked for only when the surface or IV by strike is opened, at most every 15 minutes."""
+        snap, got = self.col.state.get(u, {}).get("snapshot"), self.col.wide.get(u)
+        if not snap or not snap.spot or (got and (self.clock() - got[0]).total_seconds() < 900):
+            return "[]"
+        return json.dumps(self.provider.wide_plan(u, snap.spot))
+
+    def set_wide(self, u: str, texts) -> None:
+        snap = self.col.state[u]["snapshot"]
+        cons = self.provider.wide([json.loads(x) for x in texts], snap.spot)
+        if cons:
+            self.col.wide[u] = (self.clock(), cons)
 
     # ---- the page's requests ----
     async def request(self, method: str, url: str, body: str = "") -> tuple:

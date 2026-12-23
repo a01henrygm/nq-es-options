@@ -418,12 +418,20 @@ def create_app(primary_settings: Settings, primary_db: Database, primary_collect
         m, _, now = meta(snap, {"field_note": "Open interest is the previous day's figure." if field == "oi" else "Session volume per contract."})
         return {"meta": m, "data": an.strike_expiry_matrix(snap.contracts, now, field, side, snap.spot, window)}
 
+    def whole_chain(u, snap, now):
+        """The stored chain plus, on the iPhone, the far strikes and later expiries downloaded for these two views."""
+        got = getattr(collector, "wide", {}).get(u)
+        if not got or (now - got[0]).total_seconds() > 3600:
+            return snap.contracts
+        have = {c.ticker for c in snap.contracts}
+        return list(snap.contracts) + [c for c in got[1] if c.ticker not in have]
+
     @app.get("/api/analytics/iv")
     def iv(underlying: str, expiration: str | None = None, otm_only: bool = True, smooth: bool = True, max_spread: float = 0.5):
         u = underlying_ok(underlying)
         snap = snapshot(u)
         m, _, now = meta(snap)
-        cl = an.clean_iv(snap.contracts, snap.spot, now, otm_only, max_spread, smooth)
+        cl = an.clean_iv(whole_chain(u, snap, now), snap.spot, now, otm_only, max_spread, smooth)
         want = exps(expiration)
         good = [r for r in cl["expiries"] if len(r["points"]) >= 5]
         smiles = [r for r in good if r["expiry"] in want] if want else good[:4]
@@ -448,7 +456,7 @@ def create_app(primary_settings: Settings, primary_db: Database, primary_collect
         u = underlying_ok(underlying)
         snap = snapshot(u)
         m, _, now = meta(snap)
-        cl = an.clean_iv(snap.contracts, snap.spot, now, otm_only, max_spread, smooth)
+        cl = an.clean_iv(whole_chain(u, snap, now), snap.spot, now, otm_only, max_spread, smooth)
         return {"meta": m, "data": an.build_surface(cl, snap.spot, min_points), "cleaning": {"stats": cl["stats"], "method": cl["method"]}}
 
     @app.get("/api/analytics/greeks")
@@ -666,7 +674,7 @@ def create_app(primary_settings: Settings, primary_db: Database, primary_collect
                 return _poi[key], row["retrieved_at"]
         return {}, None
 
-    def levels_payload(underlying, convention, method, categories, top=2, expiration=None, by_expiry=0, mid=0, moves=0, key=0, near=0, quota=None):
+    def levels_payload(underlying, convention, method, categories, top=2, expiration=None, by_expiry=0, mid=0, moves=0, key=0, near=0, quota=None, iv=0):
         u = underlying_ok(underlying)
         if convention not in an.SIGNS or method not in ("auto", "ratio", "basis", "typed_basis"):
             raise HTTPException(422, "invalid convention or method")
@@ -730,6 +738,10 @@ def create_app(primary_settings: Settings, primary_db: Database, primary_collect
             sp_ = snap.spot
             dist = lambda z: (0.0 if z["low"] <= sp_ <= z["high"] else min(abs(sp_ - z["low"]), abs(sp_ - z["high"]))) if z.get("low") is not None else abs(z["value"] - sp_)
             zones = sorted(sorted(zones, key=dist)[:near], key=lambda z: -z["value"])
+        if iv and (near or key) and not q:                      # IV walls come on top of the list, so they push nothing out of it
+            walls_ = make_zones([x for x in lv if x["category"].startswith("iv_")], snap.spot, 999)
+            walls_ = sorted(walls_, key=lambda z: -z["importance"])[:iv]
+            zones, available = sorted(zones + walls_, key=lambda z: -z["value"]), available + len(walls_)
         from .services.importance import BAND_KINDS
         lv = [x if x.get("zone") or x.get("low") is None or x["category"] in BAND_KINDS else {**x, "low": None, "high": None} for x in lv]   # only GEX zones and walls are bands
         lv += zones
@@ -748,8 +760,8 @@ def create_app(primary_settings: Settings, primary_db: Database, primary_collect
     @app.get("/api/analytics/levels")
     def levels(underlying: str, convention: str = "standard", method: str = "auto", categories: str | None = None,
                top: int = Query(2, ge=1, le=10), expiration: str | None = None, by_expiry: int = Query(0, ge=0, le=8),
-               mid: int = Query(0, ge=0, le=3), moves: int = Query(0, ge=0, le=8), key: int = Query(0, ge=0, le=25), near: int = Query(0, ge=0, le=60), quota: str | None = None):
-        return levels_payload(underlying, convention, method, categories, top, expiration, by_expiry, mid, moves, key, near, quota)
+               mid: int = Query(0, ge=0, le=3), moves: int = Query(0, ge=0, le=8), key: int = Query(0, ge=0, le=25), near: int = Query(0, ge=0, le=60), quota: str | None = None, iv: int = Query(0, ge=0, le=20)):
+        return levels_payload(underlying, convention, method, categories, top, expiration, by_expiry, mid, moves, key, near, quota, iv)
 
     @app.post("/api/custom-levels")
     def add_custom(c: CustomLevel):

@@ -39,12 +39,12 @@ async function get(url) {
   if (r.ok) return r.text();
   throw { status: r.status, msg: [401, 403].includes(r.status) ? "Alpaca did not accept the keys. Check that they are the Paper trading keys." : "Alpaca answered with error " + r.status + "." };
 }
-async function pages(url) {
+async function pages(url, most = 40) {
   const out = []; let tok = null;
   do {
     const t = await get(url + (tok ? "&page_token=" + encodeURIComponent(tok) : ""));
     out.push(t); tok = JSON.parse(t).next_page_token || null;
-  } while (tok && out.length < 40);
+  } while (tok && out.length < most);
   return out;
 }
 // NQ futures as traded: Yahoo's chart of NQ=F, about ten minutes late. Yahoo does not answer web apps directly, so a free public relay passes it on.
@@ -102,12 +102,25 @@ async function loop() {
   if (looping) return; looping = true;
   for (;;) { if (visible && keys) { try { await refresh(false); } catch (e) { say("fail", { status: 1, text: String(e.message || e) }); } } await new Promise(s => setTimeout(s, 5000)); }
 }
+// The volatility surface and IV by strike: answered at once with the usual chain, then the rest of it is downloaded and the page redraws.
+let widening = false;
+async function widen(u) {
+  if (widening || !keys) return; widening = true;
+  try {
+    const urls = JSON.parse(await lock(() => eng.wide_urls(u)));
+    if (!urls.length) return;
+    say("stage", { text: "Pulling the rest of the " + u.replace("_", "") + " chain" });
+    const res = await Promise.allSettled(urls.map(x => pages(x, 10))), got = res.flatMap(r => r.status === "fulfilled" ? r.value : []);
+    if (got.length) { await lock(() => { const a = py.toPy(got); try { eng.set_wide(u, a); } finally { a.destroy(); } }); say("data", {}); }
+  } catch (e) { /* the usual chain stays on screen */ } finally { widening = false; say("idle"); }
+}
 async function request({ id, method, url, body }) {
   try {
     await ready;
     if (method === "POST" && url.startsWith("/api/futures-price") && keys) await spot().catch(() => null);   // pair a typed price with QQQ right now
     const [status, type, text] = await lock(async () => { const t = await eng.request(method, url, body || ""); const v = t.toJs(); t.destroy(); return v; });
     say("reply", { id, status, ctype: type, text });
+    if (method === "GET" && /^\/api\/analytics\/(surface|iv)\?/.test(url)) widen(new URLSearchParams(url.split("?")[1]).get("underlying"));
     if (method !== "GET") { await live(); await lock(save); }
   } catch (e) { say("reply", { id, status: 500, ctype: "application/json", text: JSON.stringify({ detail: String(e.message || e).slice(-300) }) }); }
 }

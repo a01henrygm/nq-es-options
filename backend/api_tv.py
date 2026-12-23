@@ -545,9 +545,9 @@ def register(app, h, q, tab_parts):
                 "note": "Add this to TradingView once (Pine Editor > new script > select all > paste > Save > Add to chart). "
                         "Then on the Key levels tab click Copy Key levels and paste into its first setting."}
 
-    def kl_runs(u, convention="standard", method="auto", categories=None, top=2, expiration=None, by_expiry=0, mid=0, moves=0, key=0, near=0, quota=None):
+    def kl_runs(u, convention="standard", method="auto", categories=None, top=2, expiration=None, by_expiry=0, mid=0, moves=0, key=0, near=0, quota=None, iv=0):
         """The Key levels tab's levels as runs (index prices, with their reads), and what the selection shows."""
-        j = h.levels_payload(u, convention, method, None, top, expiration, by_expiry, mid, moves, key, near, quota)
+        j = h.levels_payload(u, convention, method, None, top, expiration, by_expiry, mid, moves, key, near, quota, iv)
         key_mode = j["selection"]["mode"] != "all"
         rows_in = j["zones"] if key_mode else j["levels"]
         if categories and not key_mode:                                   # the families switched on in the tab
@@ -600,9 +600,9 @@ def register(app, h, q, tab_parts):
     def keylevels_levels(underlying: str, convention: str = "standard", method: str = "auto", categories: str | None = None,
                          top: int = Query(2, ge=1, le=10), expiration: str | None = None, by_expiry: int = Query(0, ge=0, le=8),
                          mid: int = Query(0, ge=0, le=3), moves: int = Query(0, ge=0, le=8), key: int = Query(0, ge=0, le=25),
-                         near: int = Query(0, ge=0, le=60), quota: str | None = None, body: dict = Body(default={})):
+                         near: int = Query(0, ge=0, le=60), quota: str | None = None, iv: int = Query(0, ge=0, le=20), body: dict = Body(default={})):
         u = h.underlying_ok(underlying)
-        runs, shown = kl_runs(u, convention, method, categories, top, expiration, by_expiry, mid, moves, key, near, quota)
+        runs, shown = kl_runs(u, convention, method, categories, top, expiration, by_expiry, mid, moves, key, near, quota, iv)
         snap = h.snapshot(u)
         m, _, now = h.meta(snap, {"convention": convention})
         data_t = snap.source_ts or snap.retrieved_at

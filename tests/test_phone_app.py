@@ -200,3 +200,23 @@ def test_a_whole_session_is_there_when_the_app_is_opened_late(eng):
     reach = j["sigma_remaining"]
     for k in j["scenarios"].values():
         assert all(abs(p["c"] - j["spot"]) < reach * 1.15 for p in k["path"])
+
+
+def test_the_surface_gets_the_whole_chain_and_the_levels_do_not_move(eng):
+    eng.set_prices(PRICE); eng.ingest("QQQ", [feed()[0]], [feed()[1]])
+    lv = lambda: call(eng, "/api/analytics/levels?underlying=QQQ&key=10")[1]["zones"]
+    before, thin = lv(), call(eng, "/api/analytics/surface?underlying=QQQ")[1]["data"]
+    urls = json.loads(eng.wide_urls("QQQ"))
+    assert len(urls) == 4 and all("feed=indicative" in u and "type=" in u for u in urls)
+    eng.set_wide("QQQ", [feed(days=(2, 9, 60, 200, 340), n=61)[0]])
+    s = call(eng, "/api/analytics/surface?underlying=QQQ")[1]["data"]
+    assert len(s["expiries"]) == 5 > len(thin["expiries"]) and s["strikes"][0] < thin["strikes"][0] and s["strikes"][-1] > thin["strikes"][-1]
+    assert [(z["label"], z["value"]) for z in lv()] == [(z["label"], z["value"]) for z in before]
+    assert json.loads(eng.wide_urls("QQQ")) == []                                                 # not again for 15 minutes
+
+
+def test_iv_walls_are_added_without_pushing_anything_out(eng):
+    eng.set_prices(PRICE); eng.ingest("QQQ", [feed()[0]], [feed()[1]])
+    g = lambda q: call(eng, "/api/analytics/levels?underlying=QQQ&key=10" + q)[1]["zones"]
+    a, b = g(""), g("&iv=6")
+    assert [z["value"] for z in b if not z["category"].startswith("iv_")] == [z["value"] for z in a] and 0 < len(b) - len(a) <= 6
