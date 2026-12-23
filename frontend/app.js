@@ -912,7 +912,11 @@ function showText(title, text) {
 function goTab(tab) { S.tab = tab; $("tabs").querySelectorAll("[data-t]").forEach(x => x.classList.toggle("on", x.dataset.t === S.tab)); render(); }
 // Copy text to the clipboard. The desktop app's window does not reliably allow the browser clipboard, so the app sets it itself;
 // in a browser it uses the clipboard API, then the older copy command. Throws if nothing worked (callers then show the text to copy by hand).
+const IS_TOUCH = !!(window.matchMedia && matchMedia("(pointer:coarse)").matches);
 async function copyText(text) {
+  try {
+    if (IS_TOUCH && navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); return true; }   // iPhone: copy inside the tap, nothing before it
+  } catch (e) { /* not allowed: try the other ways */ }
   try {
     const r = await fetch("/api/desktop/copy", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "", text }) });
     if (r.ok && (await r.json()).ok) return true;

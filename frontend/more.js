@@ -11,6 +11,7 @@ const etx = iso => new Date(iso).toLocaleString("sv-SE", { timeZone: "America/Ne
 const pct = x => x == null ? "-" : Math.round(x * 100) + "%";
 const sel = (id, opts, v) => `<select id="${id}">${opts.map(([k, n]) => `<option value="${esc(k)}" ${String(k) === String(v) ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>`;
 
+const IPHONE_STEPS = `<h3>Put it on the Home Screen</h3><ol><li>In Safari, tap <b>Share</b>, then <b>Add to Home Screen</b>, then <b>Add</b>.</li><li>Open Q DATA from its icon and sign in once. It stays signed in for 30 days.</li></ol>`;
 Object.assign(R, {
   // ---- 0DTE ---------------------------------------------------------------------------------------------------------------
   async zerodte() {
@@ -174,6 +175,11 @@ Object.assign(R, {
   // ---- phone access -------------------------------------------------------------------------------------------------------
   async phone() {
     const j = await api("/phone"), dsk = await fetch("/api/desktop/info").then(r => r.ok ? r.json() : null).catch(() => null);
+    if (j.online) {
+      $("view").innerHTML = panel("iPhone app", null, `<div class="msg" style="border-color:#3fb96a"><b>Online copy</b> <span class="dim">This copy of Q DATA pulls its own data around the clock. Your computer can be off.</span></div>${IPHONE_STEPS}
+        <p class="hint">It keeps its own history, journal and settings, separate from the app on your computer.</p>`);
+      return;
+    }
     const urls = j.lan_urls.concat(j.tailscale_urls);
     $("view").innerHTML = panel("Phone access", null, `
       <div class="msg" style="border-color:${j.enabled ? "#3fb96a" : "#8a8f98"}"><b>${j.enabled ? "On" : "Off"}</b> <span class="dim">${j.enabled ? "Other devices can open the dashboard with your password." : "Only this PC can open the dashboard."}</span></div>
@@ -183,6 +189,10 @@ Object.assign(R, {
       <h3>${j.enabled ? "Change the password or turn it off" : "Turn it on"}</h3>
       <div class="row"><label>Password (8+ characters)<input id="ph_pw" type="password" size="18" placeholder="${j.password_set ? "leave empty to keep the current one" : ""}"></label>
         <button class="go" id="ph_on">${j.enabled ? "Save" : "Turn on phone access"}</button>${j.enabled ? '<button id="ph_off">Turn off</button>' : ""}<span id="ph_msg" class="dim"></span></div>
+      <h3>iPhone app that works with this computer off</h3>
+      <p>An online copy of Q DATA pulls the data by itself, and the iPhone app opens that copy. This computer's app does not change.</p>
+      <ol><li>Open <b>render.com/deploy?repo=https://github.com/a01henrygm/nq-es-options</b>, sign in, and choose a password (ACCESS_PASSWORD, 8+ characters). Render charges monthly for an always-on copy.</li>
+        <li>When it says Live, open its address (it ends in onrender.com) in Safari on your iPhone.</li></ol>${IPHONE_STEPS}
       <h3>From anywhere, safely: Tailscale</h3>
       <ol><li>Install <b>Tailscale</b> (free) on this PC and on your phone, and sign in to both with the same account.</li>
         <li>Turn phone access on above. The "From anywhere" address (it starts with 100.) appears here after the restart.</li>

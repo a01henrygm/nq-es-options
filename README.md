@@ -33,6 +33,15 @@ Symbols differ by source: Cboe uses `_NDX` and `_SPX`; Massive uses `QQQ` and `S
 index options). Set them with `CBOE_UNDERLYINGS` and `MASSIVE_UNDERLYINGS` in `.env`. Futures prices and the basis you type
 on the Levels tab are shared by both sources.
 
+## New in 1.45.0
+
+- **iPhone app.** Q DATA installs on the iPhone Home Screen with its own icon, full screen, with the six groups as a tab bar at
+  the bottom. Every tab is there. The computer app keeps its layout.
+- **Works with the computer off.** `render.yaml` and `Dockerfile` run an always-on online copy that pulls its own data
+  (https://render.com/deploy?repo=https://github.com/a01henrygm/nq-es-options). It asks for a password on every device and keeps its
+  own history, journal and settings. Steps are on the Phone access tab.
+- The TradingView indicators did not change: nothing to re-add.
+
 ## New in 1.44.0
 
 - **Q DATA Pro: overlapping zones are merged.** Every zone that overlaps another, from any box (NDX and QQQ together), becomes

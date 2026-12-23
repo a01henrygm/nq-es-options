@@ -430,3 +430,23 @@ details.adv>summary{font-family:var(--mono);font-size:.86em;color:var(--amber);t
 }
 .fkeys button.on.here::after{display:none}
 .kv dd{font-family:var(--sans)}
+
+/* 1.45.0: iPhone app. Touch screens only (a narrow window on a computer keeps the layout above). Groups become a tab bar at the bottom. */
+@media (max-width:960px) and (pointer:coarse){
+  body{padding-bottom:calc(6.6em + env(safe-area-inset-bottom));-webkit-tap-highlight-color:transparent}
+  .app{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+  #newwin,.tick,.sb-brand,#sbsym,.modebar-container{display:none!important}
+  .brand{border-right:0}
+  #mstate{position:absolute;top:1em;right:10px}
+  .topactions button{padding:8px 10px}
+  .main .pagehead>h2:first-child{margin:0}
+  .topactions,.fstrip{scrollbar-width:none}.topactions::-webkit-scrollbar,.fstrip::-webkit-scrollbar{display:none}
+  .cmd{height:2.6em}#cmd,input,select,textarea{font-size:max(16px,1em)!important}
+  .fkeys{position:fixed;left:0;right:0;bottom:0;z-index:60;padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);gap:0;border-top:1px solid var(--amber);overflow:hidden}
+  .fkeys button{flex:1 1 0;min-width:0;flex-direction:column;gap:3px;justify-content:center;height:4.6em;padding:0;border:0;background:#000;font-size:.68em;letter-spacing:0}
+  .fkeys button .fk{background:none}
+  .fkeys button.on{background:#1A1206;color:var(--amber);box-shadow:inset 0 2px 0 var(--amber)}.fkeys button.on .fk{background:none}
+  .fstrip{border-top:0}.fstrip button{padding:12px 14px}
+  .statusbar{bottom:calc(3.2em / .76 + env(safe-area-inset-bottom));border-top:1px solid var(--line2)}
+  .toast{bottom:calc(6.6em + env(safe-area-inset-bottom))}
+}

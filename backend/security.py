@@ -6,6 +6,7 @@ Design, kept simple on purpose:
   with ACCESS_LOCAL_BYPASS=0).
 * The password is compared in constant time, failed attempts are rate limited, and the sign-in cookie is signed with a secret kept in
   data\\.session_secret, HttpOnly and SameSite=Strict.
+* The online copy (render.yaml) runs the same gate behind https, always asks for the password, and marks the cookie Secure.
 * Traffic on your Wi-Fi is NOT encrypted (plain http). That is acceptable on a trusted home network; never expose this port to the internet.
 """
 from __future__ import annotations
@@ -22,14 +23,19 @@ from urllib.parse import parse_qs
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 COOKIE = "nq_session"
+PUBLIC = {"/api/health", "/manifest.webmanifest", "/icons/apple-touch-icon.png", "/icons/app-512.png"}   # iOS reads the name and icon without signing in
 LOOPBACK = {"127.0.0.1", "::1", "localhost"}
 PAGE = """<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sign in</title><style>body{background:#0b0d10;color:#e8eaed;font:16px -apple-system,Segoe UI,Arial,sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0}
+<title>Q DATA</title>
+<link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Q DATA">
+<meta name="apple-mobile-web-app-status-bar-style" content="black"><meta name="theme-color" content="#000000">
+<style>body{background:#0b0d10;color:#e8eaed;font:16px -apple-system,Segoe UI,Arial,sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0}
 form{background:#14181d;border:1px solid #262c34;border-radius:10px;padding:24px;width:min(360px,90vw)}h1{font-size:20px;margin:0 0 12px}
 input{width:100%;box-sizing:border-box;padding:12px;border-radius:8px;border:1px solid #262c34;background:#0b0d10;color:#e8eaed;font-size:16px;margin:6px 0 12px}
 button{width:100%;padding:12px;border-radius:8px;border:0;background:#2f8bf5;color:#fff;font-size:16px}.err{color:#ff6b6b;margin:0 0 10px}.dim{color:#98a2ad;font-size:13px}</style></head>
-<body><form method="post" action="/login"><h1>NQ / ES options analytics</h1>__MSG__<label>Password<input type="password" name="password" autofocus autocomplete="current-password"></label>
-<button type="submit">Sign in</button><p class="dim">Only people on your network who know the password can see this.</p></form></body></html>"""
+<body><form method="post" action="/login"><h1>Q DATA</h1>__MSG__<label>Password<input type="password" name="password" autofocus autocomplete="current-password"></label>
+<button type="submit">Sign in</button><p class="dim">Private: only someone with the password can see this.</p></form></body></html>"""
 
 
 def exposure_problem(host: str, password: str | None) -> str | None:
@@ -94,7 +100,7 @@ def install_auth(app, auth: Auth):
     @app.middleware("http")
     async def gate(request, call_next):
         ip, path = (request.client.host if request.client else ""), request.url.path
-        if (auth.local_bypass and ip in LOOPBACK) or path == "/api/health":
+        if (auth.local_bypass and ip in LOOPBACK) or path in PUBLIC:
             return await call_next(request)
         if path == "/login":
             if request.method == "POST":
@@ -104,7 +110,8 @@ def install_auth(app, auth: Auth):
                 form = parse_qs((await request.body()).decode("utf-8", "ignore"))
                 if auth.check(form.get("password", [""])[0], ip):
                     r = RedirectResponse("/", status_code=303)
-                    r.set_cookie(COOKIE, auth.token(), max_age=auth.ttl, httponly=True, samesite="strict", path="/")
+                    r.set_cookie(COOKIE, auth.token(), max_age=auth.ttl, httponly=True, samesite="strict", path="/",
+                                 secure=request.headers.get("x-forwarded-proto", "") == "https")     # the online copy is https only
                     return r
                 return HTMLResponse(PAGE.replace("__MSG__", '<p class="err">Wrong password.</p>'), status_code=401)
             return HTMLResponse(PAGE.replace("__MSG__", ""))

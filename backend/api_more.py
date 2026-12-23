@@ -408,7 +408,8 @@ def register(app, h):
         urls = [f"http://{ip}:{port}" for ip in lan]
         ts_urls = [f"http://{ip}:{port}" for ip in ts]
         return {"enabled": on, "password_set": bool(s.access_password), "host": s.host, "port": port, "lan_urls": urls, "tailscale_urls": ts_urls,
-                "qr": qr_svg((ts_urls or urls or [""])[0]) if on and (urls or ts_urls) else None, "env_file": str(DATA / ".env")}
+                "qr": qr_svg((ts_urls or urls or [""])[0]) if on and (urls or ts_urls) else None, "env_file": str(DATA / ".env"),
+                "online": os.environ.get("NQES_ONLINE") == "1"}
 
     @app.post("/api/phone")
     def set_phone(p: PhoneIn, request: Request):
