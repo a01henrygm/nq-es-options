@@ -1,4 +1,4 @@
-"""The iPhone app: installable without signing in, everything else behind the password, and the online copy locked down."""
+"""The iPhone app: installable without signing in, everything else behind the password."""
 import json
 from pathlib import Path
 
@@ -31,17 +31,11 @@ def test_name_and_icon_load_before_sign_in_and_nothing_else_does(tmp_path):
     assert c.get("/api/status").status_code == 401 and c.get("/api/phone").status_code == 401
 
 
-def test_cookie_is_https_only_online_and_still_works_on_home_wifi(tmp_path):
+def test_cookie_is_https_only_behind_https_and_still_works_on_home_wifi(tmp_path):
     c = TestClient(app(tmp_path), follow_redirects=False)
     on = c.post("/login", data={"password": "correct-horse"}, headers={"x-forwarded-proto": "https"}).headers["set-cookie"].lower()
     assert "secure" in on and "httponly" in on
     assert "secure" not in c.post("/login", data={"password": "correct-horse"}).headers["set-cookie"].lower()
-
-
-def test_online_copy_always_asks_for_the_password_and_carries_none():
-    d, y = (ROOT / "Dockerfile").read_text(), (ROOT / "render.yaml").read_text()
-    assert "ACCESS_LOCAL_BYPASS=0" in d and "ACCESS_PASSWORD" not in d
-    assert "key: ACCESS_PASSWORD" in y and "sync: false" in y and "mountPath: /data" in y
 
 
 def test_phone_layout_is_for_touch_screens_only():

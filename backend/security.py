@@ -6,7 +6,6 @@ Design, kept simple on purpose:
   with ACCESS_LOCAL_BYPASS=0).
 * The password is compared in constant time, failed attempts are rate limited, and the sign-in cookie is signed with a secret kept in
   data\\.session_secret, HttpOnly and SameSite=Strict.
-* The online copy (render.yaml) runs the same gate behind https, always asks for the password, and marks the cookie Secure.
 * Traffic on your Wi-Fi is NOT encrypted (plain http). That is acceptable on a trusted home network; never expose this port to the internet.
 """
 from __future__ import annotations
@@ -111,7 +110,7 @@ def install_auth(app, auth: Auth):
                 if auth.check(form.get("password", [""])[0], ip):
                     r = RedirectResponse("/", status_code=303)
                     r.set_cookie(COOKIE, auth.token(), max_age=auth.ttl, httponly=True, samesite="strict", path="/",
-                                 secure=request.headers.get("x-forwarded-proto", "") == "https")     # the online copy is https only
+                                 secure=request.headers.get("x-forwarded-proto", "") == "https")
                     return r
                 return HTMLResponse(PAGE.replace("__MSG__", '<p class="err">Wrong password.</p>'), status_code=401)
             return HTMLResponse(PAGE.replace("__MSG__", ""))

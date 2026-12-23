@@ -35,11 +35,14 @@ on the Levels tab are shared by both sources.
 
 ## New in 1.45.0
 
-- **iPhone app.** Q DATA installs on the iPhone Home Screen with its own icon, full screen, with the six groups as a tab bar at
-  the bottom. Every tab is there. The computer app keeps its layout.
-- **Works with the computer off.** `render.yaml` and `Dockerfile` run an always-on online copy that pulls its own data
-  (https://render.com/deploy?repo=https://github.com/a01henrygm/nq-es-options). It asks for a password on every device and keeps its
-  own history, journal and settings. Steps are on the Phone access tab.
+- **iPhone app that works with the computer off.** Open https://a01henrygm.github.io/nq-es-options/ in Safari, tap Share, then Add to
+  Home Screen. The app runs Q DATA's own engine on the iPhone (`phone/`, `backend/phone_engine.py`) and pulls free options data from
+  Alpaca. It needs an Alpaca account (email only) and its Paper trading API keys, typed into the app once and kept on the iPhone.
+  - **Data:** QQQ and SPX options from Alpaca's free indicative feed: close to the real quotes, not exact; trades are 15 minutes late.
+    There is no NDX. SPX's price is worked out from its options. QQQ levels become NQ prices from an NQ price you type in now and then.
+  - **History** builds up only while the app is open, and is separate from the computer's.
+  - Empty on the iPhone: Volatility index, Earnings and Chart read.
+- **Phone layout.** The six groups are a tab bar at the bottom on touch screens. The computer app keeps its layout and its Cboe data.
 - The TradingView indicators did not change: nothing to re-add.
 
 ## New in 1.44.0

@@ -537,10 +537,16 @@ def create_app(primary_settings: Settings, primary_db: Database, primary_collect
             fut = PricePoint(root, row["price"], parse_ts(row["source_ts"] or row["retrieved_at"]), row["source"], row["contract"], bool(row["manual"]))
             mapping["available"] = True
             prefer = diag.get("best") if diag.get("available") and method == "auto" else None
+            aged = {}
+            if settings.provider == "alpaca":                 # 1.45.0, iPhone app: keep the relationship from the moment the price was typed
+                near = db.price_near(u, fut.ts, 600)
+                if near:
+                    base = PricePoint(u, near, fut.ts, snap.provider)
+                    aged, prefer = {"max_age_s": 5 * 86400}, "ratio"
             expired = mapping["roll"]["status"] == "expired"
 
             def mp(v):
-                r = map_level(v, u, base, fut, now, method, prefer=prefer)
+                r = map_level(v, u, base, fut, now, method, prefer=prefer, **aged)
                 if expired:
                     r["warnings"].append("The selected futures contract has expired.")
                     r["status"] = "stale"

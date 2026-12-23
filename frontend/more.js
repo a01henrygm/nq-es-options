@@ -11,7 +11,6 @@ const etx = iso => new Date(iso).toLocaleString("sv-SE", { timeZone: "America/Ne
 const pct = x => x == null ? "-" : Math.round(x * 100) + "%";
 const sel = (id, opts, v) => `<select id="${id}">${opts.map(([k, n]) => `<option value="${esc(k)}" ${String(k) === String(v) ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>`;
 
-const IPHONE_STEPS = `<h3>Put it on the Home Screen</h3><ol><li>In Safari, tap <b>Share</b>, then <b>Add to Home Screen</b>, then <b>Add</b>.</li><li>Open Q DATA from its icon and sign in once. It stays signed in for 30 days.</li></ol>`;
 Object.assign(R, {
   // ---- 0DTE ---------------------------------------------------------------------------------------------------------------
   async zerodte() {
@@ -175,9 +174,13 @@ Object.assign(R, {
   // ---- phone access -------------------------------------------------------------------------------------------------------
   async phone() {
     const j = await api("/phone"), dsk = await fetch("/api/desktop/info").then(r => r.ok ? r.json() : null).catch(() => null);
-    if (j.online) {
-      $("view").innerHTML = panel("iPhone app", null, `<div class="msg" style="border-color:#3fb96a"><b>Online copy</b> <span class="dim">This copy of Q DATA pulls its own data around the clock. Your computer can be off.</span></div>${IPHONE_STEPS}
-        <p class="hint">It keeps its own history, journal and settings, separate from the app on your computer.</p>`);
+    if (j.standalone) {
+      $("view").innerHTML = panel("iPhone app", null, `<div class="msg" style="border-color:#3fb96a"><b>Runs on this iPhone</b> <span class="dim">It pulls from Alpaca and does the math here. Your computer can be off.</span></div>
+        <ul><li>Data: Alpaca's free feed. QQQ and SPX options, close to the real quotes but not exact, trades 15 minutes late. No NDX.</li>
+        <li>History builds up only while the app is open. It is kept on this iPhone, separate from the computer app.</li>
+        <li>Empty here: Volatility index and Earnings (Alpaca has no data for them) and Chart read.</li></ul>
+        <div class="row"><button class="go" id="ph_keys">Change the Alpaca keys</button><button id="ph_nq">Set the NQ price</button></div>`);
+      $("ph_keys").onclick = () => window.QPHONE.keys(); $("ph_nq").onclick = () => window.QPHONE.nq();
       return;
     }
     const urls = j.lan_urls.concat(j.tailscale_urls);
@@ -190,9 +193,10 @@ Object.assign(R, {
       <div class="row"><label>Password (8+ characters)<input id="ph_pw" type="password" size="18" placeholder="${j.password_set ? "leave empty to keep the current one" : ""}"></label>
         <button class="go" id="ph_on">${j.enabled ? "Save" : "Turn on phone access"}</button>${j.enabled ? '<button id="ph_off">Turn off</button>' : ""}<span id="ph_msg" class="dim"></span></div>
       <h3>iPhone app that works with this computer off</h3>
-      <p>An online copy of Q DATA pulls the data by itself, and the iPhone app opens that copy. This computer's app does not change.</p>
-      <ol><li>Open <b>render.com/deploy?repo=https://github.com/a01henrygm/nq-es-options</b>, sign in, and choose a password (ACCESS_PASSWORD, 8+ characters). Render charges monthly for an always-on copy.</li>
-        <li>When it says Live, open its address (it ends in onrender.com) in Safari on your iPhone.</li></ol>${IPHONE_STEPS}
+      <p>It pulls free data from Alpaca by itself (QQQ and SPX options, close to exact, no NDX). This computer's app does not change.</p>
+      <ol><li>Make a free Alpaca account with your email, open <b>Paper trading</b> and create API keys.</li>
+        <li>In Safari on the iPhone open <b>a01henrygm.github.io/nq-es-options</b>, tap <b>Share</b>, then <b>Add to Home Screen</b>.</li>
+        <li>Open Q DATA from its icon and type the keys there. They stay on the iPhone.</li></ol>
       <h3>From anywhere, safely: Tailscale</h3>
       <ol><li>Install <b>Tailscale</b> (free) on this PC and on your phone, and sign in to both with the same account.</li>
         <li>Turn phone access on above. The "From anywhere" address (it starts with 100.) appears here after the restart.</li>

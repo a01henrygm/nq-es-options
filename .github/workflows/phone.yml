@@ -1,0 +1,32 @@
+# Publishes the iPhone app (phone/) to GitHub Pages: https://a01henrygm.github.io/nq-es-options/
+name: iPhone app
+on:
+  push:
+    branches: [main]
+    paths: ["phone/**", "frontend/**", "backend/**", ".github/workflows/phone.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.d.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt && python -m pytest -q tests/test_phone_app.py tests/test_iphone_app.py
+      - run: python phone/build_site.py site
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+          include-hidden-files: true
+      - id: d
+        uses: actions/deploy-pages@v4

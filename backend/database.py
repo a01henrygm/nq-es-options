@@ -118,6 +118,13 @@ class Database:
             r = c.execute("SELECT * FROM prices WHERE symbol=? ORDER BY id DESC LIMIT 1", (symbol,)).fetchone()
         return dict(r) if r else None
 
+    def price_near(self, symbol, ts, max_seconds):
+        """The stored price closest in time to ts, or None if there is none within max_seconds."""
+        with self.conn() as c:
+            r = c.execute("SELECT price, ABS(julianday(COALESCE(source_ts, retrieved_at)) - julianday(?)) * 86400 AS gap FROM prices WHERE symbol=? ORDER BY gap LIMIT 1",
+                          (iso(ts), symbol)).fetchone()
+        return r["price"] if r and r["gap"] is not None and r["gap"] <= max_seconds else None
+
     def price_history(self, symbol, limit=500):
         with self.conn() as c:
             return [dict(r) for r in c.execute("SELECT * FROM prices WHERE symbol=? ORDER BY id DESC LIMIT ?", (symbol, limit))][::-1]

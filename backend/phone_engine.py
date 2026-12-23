@@ -1,0 +1,100 @@
+"""Q DATA's engine inside the iPhone app: the same API the computer app serves, called directly instead of through a web server.
+
+phone/worker.js runs this in the browser's Python (Pyodide). It downloads from Alpaca, passes the JSON in, and sends the page's
+/api/... requests here. There are no threads in a browser, so work the server gives to a thread is simply run in place."""
+from __future__ import annotations
+import json
+import os
+from datetime import timedelta
+from pathlib import Path
+
+LABEL = "Alpaca (free, close to exact)"
+
+
+class PhoneEngine:
+    def __init__(self, folder: str, clock=None, underlyings=("QQQ", "_SPX"), strike_window: float = 0.08):
+        os.environ["NQES_DATA_DIR"], os.environ["NQES_STANDALONE"] = folder, "1"
+        from .api import create_app
+        from .collector import Collector
+        from .config import Settings
+        from .database import Database
+        from .providers.alpaca import AlpacaProvider, front_contract
+        from .services.events_seed import seed_events
+        from .timeutil import to_et, utcnow
+        self.clock = clock or utcnow
+        today = to_et(self.clock()).date()
+        self.s = Settings(provider="alpaca", underlyings=tuple(underlyings), poll_seconds=120, strike_window=strike_window, extras_enabled=False,
+                          retention_snapshots=40, db_path=Path(folder) / "phone.db",
+                          futures_contracts={r: front_contract(r, today) for r in ("NQ", "ES")})
+        self.db = Database(self.s.db_path)
+        self.provider = AlpacaProvider(self.s, self.clock)
+        self.col = Collector(self.s, self.provider, self.db, self.clock)
+        seed_events(self.db)
+        self.px = {}
+        self.app = create_app(self.s, self.db, self.col, self.clock, source_notes=[{"name": "alpaca", "label": LABEL, "enabled": True, "reason": ""}])
+
+    # ---- downloads ----
+    def spot_url(self):
+        return self.provider.spot_url()
+
+    def set_prices(self, text: str):
+        """QQQ's price now. Stored straight away, so an NQ price typed at this moment is paired with it."""
+        self.px.update(self.provider.prices(json.loads(text)))
+        if "QQQ" in self.px:
+            p, t = self.px["QQQ"]
+            self.db.save_price("QQQ", p, "alpaca", t, self.clock())
+
+    def due(self) -> str:
+        now = self.clock()
+        return json.dumps([u for u in self.s.underlyings if self.col.state[u]["next_try"] is None or now >= self.col.state[u]["next_try"]])
+
+    def plan(self, u: str) -> str:
+        return json.dumps(self.provider.plan(u, {k: v[0] for k, v in self.px.items()}))
+
+    def ingest(self, u: str, snap_texts, oi_texts) -> bool:
+        p, t = self.px.get("QQQ", (None, None)) if u == "QQQ" else (None, None)
+        self.provider.ingest(u, [json.loads(x) for x in snap_texts], [json.loads(x) for x in oi_texts], p, t)
+        return self._run(u)
+
+    def failed(self, u: str, status: int, message: str) -> bool:
+        kind = "auth" if status in (401, 403) else "rate_limit" if status == 429 else "network" if not status else "server"
+        self.provider.fail(u, kind, message, status or None)
+        return self._run(u)
+
+    def _run(self, u):
+        new = self.col.run_once(u)
+        self.col.state[u]["next_try"] = self.clock() + timedelta(seconds=self.col._interval(u))
+        return new
+
+    # ---- the page's requests ----
+    async def request(self, method: str, url: str, body: str = "") -> tuple:
+        path, _, query = url.partition("?")
+        raw, sent, out = body.encode(), False, {"status": 500, "headers": [], "body": b""}
+        scope = {"type": "http", "asgi": {"version": "3.0", "spec_version": "2.3"}, "http_version": "1.1", "method": method, "scheme": "https",
+                 "path": path, "raw_path": path.encode(), "query_string": query.encode(), "root_path": "", "server": ("phone", 443), "client": ("127.0.0.1", 1),
+                 "headers": [(b"host", b"phone"), (b"content-type", b"application/json"), (b"content-length", str(len(raw)).encode())]}
+
+        async def receive():
+            nonlocal sent
+            if sent:
+                return {"type": "http.disconnect"}
+            sent = True
+            return {"type": "http.request", "body": raw, "more_body": False}
+
+        async def send(m):
+            if m["type"] == "http.response.start":
+                out["status"], out["headers"] = m["status"], m["headers"]
+            elif m["type"] == "http.response.body":
+                out["body"] += m.get("body", b"")
+        await self.app(scope, receive, send)
+        ct = next((v.decode() for k, v in out["headers"] if k == b"content-type"), "application/json")
+        return out["status"], ct, out["body"].decode("utf-8", "replace")
+
+
+def run_in_place():
+    """Browser only: replace 'run this in a worker thread' with 'run it now'."""
+    import anyio.to_thread
+
+    async def run_sync(func, *args, **_kw):
+        return func(*args)
+    anyio.to_thread.run_sync = run_sync

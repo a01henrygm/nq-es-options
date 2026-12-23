@@ -1,0 +1,7 @@
+#qpbar{position:fixed;left:0;right:0;top:0;z-index:300;padding:calc(6px + env(safe-area-inset-top)) 12px 6px;background:#1A1206;color:#FFA028;border-bottom:1px solid #FFA028;font:600 13px/1.3 "IBM Plex Mono",Menlo,monospace;text-align:center}
+#qpbar[hidden]{display:none}#qpbar.bad{background:#2A0808;color:#FF8A8A;border-color:#FF4D4D}
+#qpsheet{position:fixed;inset:0;z-index:200;background:rgba(0,0,0,.86);display:flex;align-items:flex-end;overflow:auto}
+.qpin{width:100%;max-width:560px;margin:auto auto 0;background:#0A0A0A;border-top:2px solid #FFA028;padding:20px 18px calc(20px + env(safe-area-inset-bottom))}
+.qpin h2{margin:0 0 8px}.qpin p{margin:8px 0}.qpin ol{padding-left:20px;margin:8px 0;line-height:1.7}
+.qpin label{display:block;margin:12px 0;color:#FFA028;font-weight:600}.qpin input{display:block;width:100%;margin-top:4px;padding:12px;background:#000;color:#fff;border:1px solid #333}
+.qpin button{width:100%;padding:13px;margin-top:8px;font-size:1em}.qperr{color:#FF8A8A;min-height:1.2em}
