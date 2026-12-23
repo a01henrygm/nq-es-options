@@ -139,3 +139,14 @@ def test_odd_or_stale_index_prices_are_ignored(eng):
     assert eng.db.latest_price("NQ")["price"] == pytest.approx(24600 * eng.nq_carry(NOW), abs=.02)
     eng.t[0] = NOW + timedelta(minutes=10)
     assert not eng.set_index(index_text(24600.0))                                                 # QQQ's last trade is old: market closed
+
+
+def test_faster_gamma_flip_matches_the_plain_formula():
+    from dataclasses import replace
+    from backend.services import analytics as an
+    from tests.conftest import make_chain
+    cons = [replace(c, gamma=None, oi=1000.0 + 300 * (c.strike % 15 == 0) + (400 if c.right == "P" and c.strike < 500 else 0)) for c in make_chain()]
+    for g in an.gamma_flip(cons, 500.0, NOW)["grid"][::16]:
+        S = g["price"]
+        want = sum(an.SIGNS["standard"][c.right] * an.bs_gamma(S, c.strike, an.year_fraction(c.expiry, NOW), c.iv) * c.oi * 100 * S * S * .01 for c in cons)
+        assert g["total_gex"] == pytest.approx(want, rel=1e-6, abs=1e-3)
