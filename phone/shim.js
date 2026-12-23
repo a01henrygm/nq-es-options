@@ -58,9 +58,9 @@
     if (have) $id("qp_no").onclick = close;
   }
   function nqSheet() {
-    sheet(`<h2>Set the NQ price</h2><p>Type what NQ is trading at right now, while the stock market is open. Q DATA uses it to turn QQQ levels into NQ prices.</p>
+    sheet(`<h2>Set the NQ price</h2><p>Q DATA finds this by itself, but it could not reach the price just now. Type what NQ is trading at, or tap Later and it keeps trying.</p>
       <p class="qperr" id="qp_err"></p><label>NQ price<input id="qp_nq" inputmode="decimal" placeholder="for example 24850.25"></label>
-      <button class="go" id="qp_ok">Save</button><button id="qp_no">Later</button><p class="hint">Do it again every few days, and when NQ rolls to a new contract.</p>`);
+      <button class="go" id="qp_ok">Save</button><button id="qp_no">Later</button>`);
     $id("qp_no").onclick = close;
     $id("qp_ok").onclick = async () => {
       const v = parseFloat($id("qp_nq").value.replace(/,/g, ""));

@@ -111,5 +111,31 @@ def test_bad_keys_are_reported_and_not_hammered(eng):
 def test_published_files_hold_no_keys_and_requests_go_only_to_alpaca():
     shim, work = (ROOT / "phone/shim.js").read_text(), (ROOT / "phone/worker.js").read_text()
     assert "PKTEST" not in shim + work and 'type="password"' in shim
-    assert work.count("APCA-API-SECRET-KEY") == 1 and "eng.plan(u)" in work and "https://" not in work
+    assert work.count("APCA-API-SECRET-KEY") == 1 and "eng.plan(u)" in work
     assert not (ROOT / "render.yaml").exists()
+    assert set(__import__("re").findall(r"https://([^/\"]+)", work)) == {"api.hyperliquid.xyz"}
+    assert "APCA" not in work[work.index("const index"):work.index("const spot")]                 # the public price never sees the keys
+
+
+def index_text(px):
+    return json.dumps([{"universe": [{"name": "xyz:TSLA"}, {"name": "xyz:XYZ100"}]}, [{"oraclePx": "400"}, {"oraclePx": str(px)}]])
+
+
+def test_nq_is_found_without_typing_it(eng):
+    eng.set_prices(PRICE)
+    assert eng.set_index(index_text(24600.0)) is True                                             # 41 x QQQ
+    eng.ingest("QQQ", [feed()[0]], [feed()[1]])
+    s, j = call(eng, "/api/analytics/levels?underlying=QQQ&key=5")
+    z, carry = j["zones"][0], eng.nq_carry(NOW)
+    assert j["mapping"]["available"] and 1.004 < carry < 1.008                                    # about 2 months to NQZ26
+    assert z["mapped"]["mapped"] == pytest.approx(z["value"] * 41 * carry, rel=1e-5)
+
+
+def test_odd_or_stale_index_prices_are_ignored(eng):
+    eng.set_prices(PRICE)
+    for _ in range(6):
+        assert eng.set_index(index_text(24600.0))
+    assert not eng.set_index(index_text(25200.0)) and not eng.set_index(index_text(600.0))         # 2.4% off, wrong scale
+    assert eng.db.latest_price("NQ")["price"] == pytest.approx(24600 * eng.nq_carry(NOW), abs=.02)
+    eng.t[0] = NOW + timedelta(minutes=10)
+    assert not eng.set_index(index_text(24600.0))                                                 # QQQ's last trade is old: market closed

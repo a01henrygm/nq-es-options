@@ -44,6 +44,40 @@ class PhoneEngine:
             p, t = self.px["QQQ"]
             self.db.save_price("QQQ", p, "alpaca", t, self.clock())
 
+    # ---- NQ without typing it ----
+    def set_index(self, text: str) -> bool:
+        """The Nasdaq-100 level now, from Hyperliquid's public XYZ100 market (its oracle is the spot index in the cash session; no key).
+        Paired with QQQ's trade of the same moment it gives NQ per QQQ point. The median of recent pairs is used, so one odd print does
+        not move the levels. Outside market hours QQQ stops trading, so nothing is paired and the last good value stays."""
+        from statistics import median
+        meta, ctx = json.loads(text)
+        px = next((float(c["oraclePx"]) for a, c in zip(meta["universe"], ctx) if a["name"] == "xyz:XYZ100" and c.get("oraclePx")), None)
+        q, qt = self.px.get("QQQ", (None, None))
+        now = self.clock()
+        if not px or not q or qt is None or abs((now - qt).total_seconds()) > 60:
+            return False
+        r = px / q
+        old = json.loads(self.db.get_meta("nq_pairs") or "[]")
+        if not 30 < r < 60 or (len(old) >= 5 and abs(r / median(old) - 1) > 0.01):
+            return False
+        old = (old + [r])[-30:]
+        self.db.set_meta("nq_pairs", json.dumps(old))
+        self.db.save_price("NQ", round(median(old) * q * self.nq_carry(now), 2), "automatic", qt, now, self.s.futures_contracts["NQ"])
+        return True
+
+    def nq_carry(self, now) -> float:
+        """NQ / Nasdaq-100: financing minus dividends to the contract's expiry. Read from the SPX options when loaded; the Nasdaq-100 pays
+        about 0.45% a year less in dividends than the S&P 500, so its futures sit that much higher."""
+        import math
+        from .services.analytics import year_fraction
+        from .services.mapping import contract_expiry, implied_forward_ratio
+        exp, rate, s = contract_expiry(self.s.futures_contracts["NQ"], now.date()), 0.03, self.col.state.get("_SPX", {}).get("snapshot")
+        if s and s.spot:
+            f = implied_forward_ratio(s.contracts, s.spot, now, contract_expiry(self.s.futures_contracts["ES"], now.date()))
+            if f and 0 <= f["carry"] <= 0.08:
+                rate = f["carry"]
+        return math.exp((rate + 0.0045) * year_fraction(exp, now))
+
     def due(self) -> str:
         now = self.clock()
         return json.dumps([u for u in self.s.underlyings if self.col.state[u]["next_try"] is None or now >= self.col.state[u]["next_try"]])

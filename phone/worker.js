@@ -47,7 +47,14 @@ async function pages(url) {
   } while (tok && out.length < 40);
   return out;
 }
-const spot = async () => { const t = await get(eng.spot_url()); await lock(() => eng.set_prices(t)); };
+// QQQ's price and the Nasdaq-100 at the same moment. The second is public and gets no keys; if it fails the last NQ relationship is kept.
+const index = () => fetch("https://api.hyperliquid.xyz/info", { method: "POST", headers: { "Content-Type": "application/json" }, body: '{"type":"metaAndAssetCtxs","dex":"xyz"}', signal: AbortSignal.timeout(10000) })
+  .then(r => r.ok ? r.text() : null).catch(() => null);
+const spot = async () => {
+  const [t, x] = await Promise.all([get(eng.spot_url()), index()]);
+  await lock(() => eng.set_prices(t));
+  if (x) await lock(() => { try { eng.set_index(x); } catch (e) { /* an unexpected answer never stops the options data */ } });
+};
 
 async function refresh(force) {
   if (!keys) return;
@@ -82,7 +89,7 @@ async function loop() {
 async function request({ id, method, url, body }) {
   try {
     await ready;
-    if (method === "POST" && url.startsWith("/api/futures-price") && keys) await spot().catch(() => null);   // pair the typed price with QQQ right now
+    if (method === "POST" && url.startsWith("/api/futures-price") && keys) await get(eng.spot_url()).then(t => lock(() => eng.set_prices(t))).catch(() => null);   // pair a typed price with QQQ right now
     const [status, type, text] = await lock(async () => { const t = await eng.request(method, url, body || ""); const v = t.toJs(); t.destroy(); return v; });
     say("reply", { id, status, ctype: type, text });
     if (method !== "GET") await lock(save);
