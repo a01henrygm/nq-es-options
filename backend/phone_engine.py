@@ -31,7 +31,7 @@ class PhoneEngine:
         self.provider = AlpacaProvider(self.s, self.clock)
         self.col = Collector(self.s, self.provider, self.db, self.clock)
         seed_events(self.db)
-        self.px = {}
+        self.px, self.ndx = {}, None
         self.app = create_app(self.s, self.db, self.col, self.clock, source_notes=[{"name": "alpaca", "label": LABEL, "enabled": True, "reason": ""}])
 
     # ---- downloads ----
@@ -55,6 +55,8 @@ class PhoneEngine:
         px = next((float(c["oraclePx"]) for a, c in zip(meta["universe"], ctx) if a["name"] == "xyz:XYZ100" and c.get("oraclePx")), None)
         q, qt = self.px.get("QQQ", (None, None))
         now = self.clock()
+        if px:
+            self.ndx = (px, now)
         if not px or not q or qt is None or abs((now - qt).total_seconds()) > 60:
             return False
         r = px / q
@@ -63,7 +65,7 @@ class PhoneEngine:
             return False
         old = (old + [r])[-30:]
         self.db.set_meta("nq_pairs", json.dumps(old))
-        self.db.save_price("NQ", round(median(old) * q * self.nq_carry(now), 2), "automatic", qt, now, self.s.futures_contracts["NQ"])
+        self._save_nq(median(old) * q, qt)
         return True
 
     def nq_carry(self, now) -> float:
@@ -76,11 +78,33 @@ class PhoneEngine:
         exp = contract_expiry(self.s.futures_contracts["NQ"], now.date())
         return math.exp(NQ_CARRY * year_fraction(exp, now)) * float(self.db.get_meta("nq_fix") or 1)
 
+    def live(self) -> str:
+        """Both prices for the strip at the top: the index itself and NQ futures, and which one the levels use."""
+        now = self.clock()
+        return json.dumps({"index": round(self.ndx[0], 2), "nq": round(self.ndx[0] * self.nq_carry(now), 2), "units": self.units(),
+                           "age": round((now - self.ndx[1]).total_seconds())} if self.ndx else {"units": self.units()})
+
+    def units(self) -> str:
+        return "index" if self.db.get_meta("nq_units") == "index" else "nq"
+
+    def use_units(self, which: str) -> None:
+        """Levels in NQ futures prices or in Nasdaq-100 index prices. The stored QQQ relationship is rewritten at once."""
+        from statistics import median
+        self.db.set_meta("nq_units", "index" if which == "index" else "nq")
+        old, (q, t) = json.loads(self.db.get_meta("nq_pairs") or "[]"), self.px.get("QQQ", (None, None))
+        if old and q:
+            self._save_nq(median(old) * q, t)
+
+    def _save_nq(self, index_price, ts):
+        now = self.clock()
+        k = 1.0 if self.units() == "index" else self.nq_carry(now)
+        self.db.save_price("NQ", round(index_price * k, 2), "automatic", ts, now, self.s.futures_contracts["NQ"])
+
     def match_nq(self, typed: float) -> None:
         """You typed the price on your chart: keep the small difference from the automatic price as a correction."""
         from statistics import median
         old, (q, _t) = json.loads(self.db.get_meta("nq_pairs") or "[]"), self.px.get("QQQ", (None, None))
-        if not old or not q:
+        if not old or not q or self.units() == "index":
             return
         fix = float(self.db.get_meta("nq_fix") or 1) * typed / (median(old) * q * self.nq_carry(self.clock()))
         if 0.97 < fix < 1.03:

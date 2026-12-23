@@ -5,3 +5,8 @@
 .qpin h2{margin:0 0 8px}.qpin p{margin:8px 0}.qpin ol{padding-left:20px;margin:8px 0;line-height:1.7}
 .qpin label{display:block;margin:12px 0;color:#FFA028;font-weight:600}.qpin input{display:block;width:100%;margin-top:4px;padding:12px;background:#000;color:#fff;border:1px solid #333}
 .qpin button{width:100%;padding:13px;margin-top:8px;font-size:1em}.qperr{color:#FF8A8A;min-height:1.2em}
+#qplive{display:flex;align-items:stretch;gap:6px;padding:6px 8px;background:#050505;border-bottom:1px solid #1F1F1F}
+#qplive button{flex:1;text-align:left;background:#0A0A0A;border:1px solid #2E2E2E;border-radius:0;padding:6px 9px;color:#9A9A9A}
+#qplive button span{display:block;font:600 11px "IBM Plex Mono",Menlo,monospace}#qplive button b{font:700 18px "IBM Plex Mono",Menlo,monospace;color:#F2F2F2}
+#qplive button.on{border-color:#FFA028;background:#1A1206}#qplive button.on span{color:#FFA028}
+#qplive i{align-self:center;font:normal 10px "IBM Plex Mono",Menlo,monospace;color:#9A9A9A;width:46px;text-align:center}

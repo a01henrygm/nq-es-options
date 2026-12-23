@@ -56,6 +56,13 @@ const spot = async () => {
   if (x) await lock(() => { try { eng.set_index(x); } catch (e) { /* an unexpected answer never stops the options data */ } });
 };
 
+// the strip at the top: both prices every 15 seconds while the app is open
+const live = async () => { if (eng) say("live", { px: JSON.parse(await lock(() => eng.live())) }); };
+let ticking = false;
+async function tick() {
+  if (ticking || !keys || !visible) return; ticking = true;
+  try { const x = await index(); if (x) await lock(() => { try { eng.set_index(x); } catch (e) { /* next time */ } }); await live(); } catch (e) { /* next time */ } finally { ticking = false; }
+}
 async function refresh(force) {
   if (!keys) return;
   const due = force ? ["QQQ", "_SPX"] : JSON.parse(await lock(() => eng.due()));
@@ -96,8 +103,9 @@ async function request({ id, method, url, body }) {
   } catch (e) { say("reply", { id, status: 500, ctype: "application/json", text: JSON.stringify({ detail: String(e.message || e).slice(-300) }) }); }
 }
 onmessage = async ({ data: m }) => {
-  if (m.type === "keys") { keys = m.keys; await ready; refresh(true).catch(() => null).then(loop); }
-  else if (m.type === "visible") visible = m.on;
+  if (m.type === "keys") { keys = m.keys; await ready; tick(); setInterval(tick, 15000); refresh(true).catch(() => null).then(loop); }
+  else if (m.type === "units") { await ready; await lock(() => eng.use_units(m.to)); await lock(save); await live(); say("data", {}); }
+  else if (m.type === "visible") { visible = m.on; if (m.on) tick(); }
   else if (m.type === "request") request(m);
 };
 ready = start();

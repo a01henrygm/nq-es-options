@@ -166,3 +166,16 @@ def test_matching_to_the_chart_sticks(eng):
     assert call(eng, "/api/futures-price", "POST", {"root": "NQ", "price": auto + 30})[0] == 200
     eng.set_index(index_text(24600.0))                                                            # the next automatic refresh
     assert eng.db.latest_price("NQ")["price"] == pytest.approx(auto + 30, abs=.05)
+
+
+def test_live_prices_and_choosing_the_index(eng):
+    eng.set_prices(PRICE); eng.set_index(index_text(24600.0))
+    p = json.loads(eng.live())
+    assert p["index"] == 24600.0 and p["nq"] == pytest.approx(24600 * eng.nq_carry(NOW), abs=.01) and p["units"] == "nq"
+    eng.ingest("QQQ", [feed()[0]], [feed()[1]])
+    eng.use_units("index")
+    z = call(eng, "/api/analytics/levels?underlying=QQQ&key=5")[1]["zones"][0]
+    assert z["mapped"]["mapped"] == pytest.approx(z["value"] * 41, rel=1e-6)                      # plain index prices, no futures gap
+    eng.t[0] = NOW + timedelta(minutes=10)                                                        # QQQ has no fresh trade: the index still updates
+    eng.set_index(index_text(24700.0))
+    assert json.loads(eng.live())["index"] == 24700.0

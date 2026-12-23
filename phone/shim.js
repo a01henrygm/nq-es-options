@@ -23,9 +23,17 @@
     let b = $id("qpbar"); if (!b) { b = document.createElement("div"); b.id = "qpbar"; document.body.appendChild(b); }
     b.className = bad ? "bad" : ""; b.textContent = text || ""; b.hidden = !text;
   }
+  function liveBar(p) {
+    let b = $id("qplive"); const at = $id("monitor");
+    if (!b) { if (!at) return; b = document.createElement("div"); b.id = "qplive"; at.before(b); b.onclick = e => { const x = e.target.closest("[data-un]"); if (x && !x.classList.contains("on")) { b.querySelectorAll("[data-un]").forEach(y => y.classList.toggle("on", y === x)); seen.clear(); w.postMessage({ type: "units", to: x.dataset.un }); } }; }
+    const f = v => v == null ? "-" : Number(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    b.innerHTML = [["nq", "NQ futures", p.nq], ["index", "Nasdaq-100 index", p.index]].map(([k, n, v]) => `<button data-un="${k}" class="${p.units === k ? "on" : ""}"><span>${n}</span><b>${f(v)}</b></button>`).join("")
+      + `<i>${p.index == null ? "waiting for a price" : p.age > 60 ? "price is " + Math.round(p.age / 60) + " min old" : "live"}</i>`;
+  }
   const page = () => { if (typeof render === "function" && !document.querySelector("#qpsheet")) render(); };
   w.onmessage = ({ data: m }) => {
     if (m.type === "reply") { const f = wait.get(m.id); wait.delete(m.id); if (f) f(m); }
+    else if (m.type === "live") liveBar(m.px);
     else if (m.type === "ready") { up = true; bar(""); const k = load(); if (k) w.postMessage({ type: "keys", keys: k }); }
     else if (m.type === "stage") { if (!got || !up) bar(m.text + "..."); }
     else if (m.type === "data") { seen.clear(); if (typeof api === "function") api("/status").then(setState).catch(() => null); page(); if (!got) { got = true; bar(""); askNQ(); } }
