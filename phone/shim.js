@@ -25,10 +25,10 @@
   }
   function liveBar(p) {
     let b = $id("qplive"); const at = $id("monitor");
-    if (!b) { if (!at) return; b = document.createElement("div"); b.id = "qplive"; at.before(b); b.onclick = e => { const x = e.target.closest("[data-un]"); if (x && !x.classList.contains("on")) { b.querySelectorAll("[data-un]").forEach(y => y.classList.toggle("on", y === x)); seen.clear(); w.postMessage({ type: "units", to: x.dataset.un }); } }; }
-    const f = v => v == null ? "-" : Number(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    b.innerHTML = [["nq", "NQ futures", p.nq], ["index", "Nasdaq-100 index", p.index]].map(([k, n, v]) => `<button data-un="${k}" class="${p.units === k ? "on" : ""}"><span>${n}</span><b>${f(v)}</b></button>`).join("")
-      + `<i>${p.index == null ? "waiting for a price" : p.age > 60 ? "price is " + Math.round(p.age / 60) + " min old" : "live"}</i>`;
+    if (!b) { if (!at) return; b = document.createElement("div"); b.id = "qplive"; at.before(b); }
+    const at12 = p.t && new Date(p.t * 1000).toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" });
+    b.innerHTML = p.nq == null ? "<span>NQ futures</span><i>Waiting for a real NQ quote</i>"
+      : `<span>NQ futures</span><b>${Number(p.nq).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b><i class="${p.age > 1800 ? "old" : ""}">traded at ${at12} ET</i>`;
   }
   const page = () => { if (typeof render === "function" && !document.querySelector("#qpsheet")) render(); };
   w.onmessage = ({ data: m }) => {
@@ -36,7 +36,7 @@
     else if (m.type === "live") liveBar(m.px);
     else if (m.type === "ready") { up = true; bar(""); const k = load(); if (k) w.postMessage({ type: "keys", keys: k }); }
     else if (m.type === "stage") { if (!got || !up) bar(m.text + "..."); }
-    else if (m.type === "data") { seen.clear(); if (typeof api === "function") api("/status").then(setState).catch(() => null); page(); if (!got) { got = true; bar(""); askNQ(); } }
+    else if (m.type === "data") { seen.clear(); if (typeof api === "function") api("/status").then(setState).catch(() => null); page(); if (!got) { got = true; bar(""); } }
     else if (m.type === "idle") { if (!$id("qpbar") || !$id("qpbar").className) bar(""); }
     else if (m.type === "fail") { seen.clear(); bar(m.text, true); setTimeout(() => bar(""), 12000); if ([401, 403].includes(m.status)) keysSheet(m.text); }
     else if (m.type === "dead") bar("Q DATA could not start: " + m.text, true);
@@ -65,25 +65,7 @@
     };
     if (have) $id("qp_no").onclick = close;
   }
-  function nqSheet() {
-    sheet(`<h2>Match NQ to your chart</h2><p>Type the NQ price on your chart right now, while the stock market is open. Q DATA keeps the difference and stays matched by itself after that.</p>
-      <p class="qperr" id="qp_err"></p><label>NQ price<input id="qp_nq" inputmode="decimal" placeholder="for example 24850.25"></label>
-      <button class="go" id="qp_ok">Save</button><button id="qp_no">Later</button>`);
-    $id("qp_no").onclick = close;
-    $id("qp_ok").onclick = async () => {
-      const v = parseFloat($id("qp_nq").value.replace(/,/g, ""));
-      if (!v) { $id("qp_err").textContent = "Type the price first."; return; }
-      $id("qp_ok").disabled = true;
-      const r = await fetch("/api/futures-price", { method: "POST", body: JSON.stringify({ root: "NQ", price: v }) }), j = await r.json().catch(() => ({}));
-      if (!r.ok) { $id("qp_err").textContent = typeof j.detail === "string" ? j.detail : "Could not save."; $id("qp_ok").disabled = false; return; }
-      close(); render();
-    };
-  }
-  async function askNQ() {
-    if ($id("qpsheet")) return;
-    try { const j = await api("/analytics/levels", { underlying: "QQQ", key: 3 }); if (!j.mapping.available && j.meta.data_status === "delayed") nqSheet(); } catch (e) { /* asked next time */ }
-  }
-  window.QPHONE = { keys: () => keysSheet(), nq: nqSheet };
+  window.QPHONE = { keys: () => keysSheet() };
   addEventListener("DOMContentLoaded", () => { bar("Starting the engine..."); if (!load()) keysSheet(); });
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(() => null);
 })();

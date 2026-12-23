@@ -74,7 +74,8 @@ def short_tag(l):
     if c in ("expected_move", "expected_move_ext"):
         if l.get("low") is not None:
             return "Move zone" if c == "expected_move" else "Extended move zone"
-        return "Move edge"
+        n = (l.get("inputs") or {}).get("sd")                    # GARCH, fixed for the day
+        return f"EM {'+' if ' up ' in lab else '-'}{n} SD" if n else "Move edge"
     return l["label"]
 
 

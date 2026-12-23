@@ -177,11 +177,11 @@ Object.assign(R, {
     if (j.standalone) {
       $("view").innerHTML = panel("iPhone app", null, `<div class="msg" style="border-color:#3fb96a"><b>Runs on this iPhone</b> <span class="dim">It pulls from Alpaca and does the math here. Your computer can be off.</span></div>
         <ul><li>Data: Alpaca's free feed. QQQ and SPX options, close to the real quotes but not exact, trades 15 minutes late. No NDX.</li>
-        <li>NQ prices: worked out by itself from a free live Nasdaq-100 price (Hyperliquid's XYZ100), usually within 0.1% of the index.</li>
-        <li>History builds up only while the app is open. It is kept on this iPhone, separate from the computer app.</li>
+        <li>NQ: the real futures quote from Yahoo, about ten minutes late, read through a free public relay. Levels move from QQQ to NQ by what the two actually traded at in the same minutes.</li>
+        <li>Opening the app loads every minute of the last five sessions, so prices are complete even if it was closed. How the option levels moved is only stored while it is open. It is kept on this iPhone, separate from the computer app.</li>
         <li>Empty here: Volatility index and Earnings (Alpaca has no data for them) and Chart read.</li></ul>
-        <div class="row"><button class="go" id="ph_nq">Match NQ to my chart</button><button id="ph_keys">Change the Alpaca keys</button></div>`);
-      $("ph_keys").onclick = () => window.QPHONE.keys(); $("ph_nq").onclick = () => window.QPHONE.nq();
+        <div class="row"><button id="ph_keys">Change the Alpaca keys</button></div>`);
+      $("ph_keys").onclick = () => window.QPHONE.keys();
       return;
     }
     const urls = j.lan_urls.concat(j.tailscale_urls);

@@ -39,7 +39,9 @@ STACK_MIN = 5            # activity stacks: only 5+ measures piled up
 GEX_STRIKES = 30         # biggest GEX strikes sent (the indicator labels and zones its own top N of these)
 HEAVY_N = 6              # heaviest volume strikes
 RECENT_N = 8             # strikes where the most volume came in lately
-STRIKE_FRAC = 0.6        # 1.44.0: a strike's zone is 60% of the strike spacing, so next-door strikes leave a gap (no wall of color)
+STRIKE_FRAC = 0.35       # 1.44.0: a strike's zone is 60% of the strike spacing, so next-door strikes leave a gap (no wall of color)
+
+MAX_ZONE = 0.0005
 
 
 def f(text, n=None) -> str:
@@ -118,6 +120,17 @@ def volume_by_strike(contracts) -> dict:
 def short_count(v: float) -> str:
     a = abs(v)
     return f"{a / 1e6:.1f}M" if a >= 1e6 else f"{a / 1e3:.1f}K" if a >= 1e3 else f"{a:.0f}"
+
+
+def slim(zones: list, spot: float) -> None:
+    """No zone taller than 0.05% of price (about 14 NQ points), kept around its own level and inside its original band."""
+    top = spot * MAX_ZONE
+    for z in zones:
+        lo, hi, m = z.get("low"), z.get("high"), z["mid"]
+        if lo is None or hi is None or hi - lo <= top:
+            continue
+        a = min(max(m - top / 2, lo), hi - top)
+        z["low"], z["high"] = a, a + top
 
 
 def strike_band(k: float, ks: list, frac: float = 1.0) -> tuple:

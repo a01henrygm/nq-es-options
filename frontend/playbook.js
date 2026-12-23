@@ -47,6 +47,8 @@ const pbT = iso => { const p = {}; PBETF.formatToParts(new Date(iso)).forEach(x 
 const pbBars = arr => { const out = [], seen = new Set();
   arr.forEach(k => { const t = pbT(k.t); if (!seen.has(t) && k.o != null) { seen.add(t); out.push({ time: t, open: k.o, high: k.h, low: k.l, close: k.c }); } });
   return out.sort((a, b) => a.time - b.time); };
+const pbDay = t => new Date(t * 1000).toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric" });
+const pbClock = t => new Date(t * 1000).toLocaleTimeString("en-US", { timeZone: "UTC", hour: "numeric", minute: "2-digit" });
 const pbHex = (hex, a) => `rgba(${parseInt(hex.slice(1, 3), 16)},${parseInt(hex.slice(3, 5), 16)},${parseInt(hex.slice(5, 7), 16)},${a})`;
 
 function pbBuild(el, theme) {
@@ -57,15 +59,15 @@ function pbBuild(el, theme) {
     grid: { vertLines: { color: T.grid }, horzLines: { color: T.grid } },
     crosshair: { mode: 0, vertLine: { color: T.dim, labelBackgroundColor: "#363a45" }, horzLine: { color: T.dim, labelBackgroundColor: "#363a45" } },
     rightPriceScale: { borderColor: T.border, scaleMargins: { top: 0.06, bottom: 0.06 } },
-    timeScale: { borderColor: T.border, timeVisible: true, secondsVisible: false, rightOffset: 4, barSpacing: 9, minBarSpacing: 1 },
-    localization: { priceFormatter: p => fmt(p, 2) },
+    timeScale: { borderColor: T.border, timeVisible: true, secondsVisible: false, tickMarkFormatter: (t, kind) => kind < 3 ? pbDay(t) : pbClock(t), rightOffset: 4, barSpacing: 9, minBarSpacing: 1 },
+    localization: { priceFormatter: p => fmt(p, 2), timeFormatter: t => `${pbDay(t)}, ${pbClock(t)}` },
     handleScroll: false, handleScale: false });
   const main = chart.addCandlestickSeries({ upColor: T.up, downColor: T.dn, borderVisible: false, wickUpColor: T.up, wickDownColor: T.dn,
     priceFormat: { type: "price", precision: 2, minMove: 0.25 }, priceLineColor: T.spot, priceLineStyle: 2 });
   const plans = {};
-  for (const k of PBSCEN) plans[k] = chart.addCandlestickSeries({ upColor: pbHex(PBPLAN[k][0], 0.35), downColor: pbHex(PBPLAN[k][0], 0.85), borderVisible: true,
-    borderUpColor: PBPLAN[k][0], borderDownColor: PBPLAN[k][0], wickUpColor: PBPLAN[k][0], wickDownColor: PBPLAN[k][0], lastValueVisible: false, priceLineVisible: false,
-    priceFormat: { type: "price", precision: 2, minMove: 0.25 } });
+  // the plan is a thin dashed line, never candles: only real prices are candles
+  for (const k of PBSCEN) plans[k] = chart.addLineSeries({ color: pbHex(PBPLAN[k][0], 0.6), lineWidth: 1, lineStyle: 2, lastValueVisible: false, priceLineVisible: false,
+    crosshairMarkerVisible: false, priceFormat: { type: "price", precision: 2, minMove: 0.25 } });
   return { chart, main, plans };
 }
 
@@ -75,7 +77,7 @@ function pbFill(first) {
   PB.main.setData(pbBars(j.candles));
   for (const k of PBSCEN) {
     const on = show.includes(k);
-    PB.plans[k].setData(on ? pbBars(j.scenarios[k].path) : []);
+    PB.plans[k].setData(on ? pbBars(j.scenarios[k].path).map(b => ({ time: b.time, value: b.close })) : []);
     PB.plans[k].applyOptions({ visible: on });
   }
   PB.lines.forEach(l => PB.main.removePriceLine(l)); PB.lines = [];
@@ -107,12 +109,12 @@ function pbOverlay(force) {
   // projected area after the last real candle
   const lastT = j.candles.length ? pbT(j.candles[j.candles.length - 1].t) : null, xp = lastT != null ? ts.timeToCoordinate(lastT) : null;
   if (xp != null && xp < w) { g.fillStyle = T.proj; g.fillRect(xp, 0, w - xp, h); g.strokeStyle = T.dim; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(xp + .5, 0); g.lineTo(xp + .5, h); g.stroke(); g.setLineDash([]);
-    g.font = "600 11px IBM Plex Sans, Segoe UI, sans-serif"; g.fillStyle = T.dim; g.fillText(`PROJECTED · ${PBTITLE[PB.sel === "all" ? j.today : PB.sel].toUpperCase()} PLAN`, xp + 8, 16); }
+    g.font = "600 11px IBM Plex Sans, Segoe UI, sans-serif"; g.fillStyle = T.dim; g.fillText(`NOT REAL PRICE · ${PBTITLE[PB.sel === "all" ? j.today : PB.sel].toUpperCase()} PLAN`, xp + 8, 16); }
   // choppy range
   const rg = j.scenarios.choppy.range;
   if ((PB.sel === "choppy" || PB.sel === "all") && rg) { const a = Y(rg.high), b = Y(rg.low); if (a != null && b != null) { g.fillStyle = pbHex(PBPLAN.choppy[0], 0.06); g.fillRect(0, a, w, b - a); } }
   // zones
-  L.forEach(l => { const z = l.low != null && l.high > l.low, a = Y(z ? l.high : l.price + zh / 2), b = Y(z ? l.low : l.price - zh / 2); if (a == null || b == null) return;
+  L.forEach(l => { const z = l.low != null && l.high > l.low, top = j.spot * 0.0005, wide = z && l.high - l.low > top, a0 = wide ? Math.min(Math.max(l.price - top / 2, l.low), l.high - top) : z ? l.low : l.price - zh / 2, a = Y(wide ? a0 + top : z ? l.high : l.price + zh / 2), b = Y(a0); if (a == null || b == null) return;
     const hgt = Math.max(3, b - a), col = T.call[l.call]; g.fillStyle = pbHex(col, l.gex || l.major ? 0.17 : 0.08); g.fillRect(0, a - (hgt === 3 ? 1 : 0), w, hgt);
     if (l === PB.hover) { g.strokeStyle = col; g.lineWidth = 1.5; g.strokeRect(0.5, a, w - 1, hgt); g.lineWidth = 1; } });
   // labels: level name + what we expect (left), what the plan does (at the projected line). Important ones first; no overlaps.
@@ -246,7 +248,7 @@ Object.assign(R, {
         <span class="seg">${lvb("all", `All levels ${cnt.all}`)}${lvb("gex", `GEX ${cnt.gex ?? ""}`)}${lvb("major", "Major + GEX")}</span>
         <span class="seg"><button data-pbv="start">Now</button><button data-pbv="all">All data</button></span>
         <span class="seg"><button data-pbth="${theme === "dark" ? "light" : "dark"}">${theme === "dark" ? "White chart" : "Dark chart"}</button><button data-pbfull>Full screen</button></span>
-        <span class="pbunits dim">${esc(j.units)}${j.mapped ? " (from the index)" : ""} · ${j.tf}m</span></div>`;
+        <span class="pbunits dim">${esc(j.units)}${j.mapped ? "" : ""} · ${j.tf}m</span></div>`;
     const bottom = `${pbTable(j, sel, lvMode)}
       <div class="pbgrid">${PBSCEN.map(k => pbCard(k, j.scenarios[k])).join("")}</div>
       <details class="adv" data-k="pb-rule"><summary>How the plans and the pick are made</summary><div class="body"><pre style="white-space:pre-wrap;font:inherit" class="dim">${esc(j.rule)}</pre></div></details>

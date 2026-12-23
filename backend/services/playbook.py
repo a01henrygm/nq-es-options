@@ -25,6 +25,7 @@ Which one fits today (a visible score, not backtested):
   The highest score wins; a tie goes to choppy. Two or more points ahead = high confidence, one = medium, none = low.
 """
 from __future__ import annotations
+import math
 import random
 
 SCEN = ("bullish", "bearish", "choppy")
@@ -337,6 +338,17 @@ def _waypoints_trend(spot, guard, ahead, sd, d):
     if len(w) <= 2:
         w += [spot + d * 0.6 * sd, spot + d * 0.4 * sd, spot + d * 0.9 * sd]
     return w
+
+
+def within(waypoints, reach):
+    """The waypoints up to the first one further than `reach` from the start, which is moved onto the edge."""
+    out = []
+    for v in waypoints:
+        d = v - waypoints[0]
+        if abs(d) > reach:
+            return out + [waypoints[0] + math.copysign(reach, d)]
+        out.append(v)
+    return out
 
 
 def path(waypoints, n, u, seed=11):

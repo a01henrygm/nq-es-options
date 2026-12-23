@@ -35,13 +35,13 @@ async function tvQuickCopy(u, kind, btn) {
     TV2.copied[u + ":" + (kind === "gex" ? "gex" : "kl")] = Date.now(); tv2Save();
     btn.textContent = `Copied ${r.levels} ${tvNice(u)} levels`;
     const h = document.getElementById("tvq_" + u.replace(/\W/g, "") + "_" + kind);
-    if (h) h.textContent = `${r.mapped ? "NQ/ES points (estimated)" : tvNice(u) + " units: save a basis on Key levels"}, data ${new Date(r.data_as_of).toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit", hour12: false })} ET`;
+    if (h) h.textContent = `${r.mapped ? "NQ/ES points (estimated)" : tvNice(u) + " units: save a basis on Key levels"}, data ${new Date(r.data_as_of).toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit", hour12: true })} ET`;
   } catch (e) { btn.textContent = old; alert(`Could not copy ${tvNice(u)} ${kind === "gex" ? "GEX" : "Key levels"}: ` + (e.msg || e.message)); }
   setTimeout(() => { btn.disabled = false; btn.textContent = old; }, 5000);
 }
 function tvQuickPanel() {
   const pr = tvPair();
-  const at = (u, k) => { const c = TV2.copied[u + ":" + k]; return c ? new Date(c).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false }) : "not yet"; };
+  const at = (u, k) => { const c = TV2.copied[u + ":" + k]; return c ? new Date(c).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true }) : "not yet"; };
   const col = u => `<div class="tvqcol"><h3 style="margin:0 0 6px">${esc(tvNice(u))}</h3>
       <div class="actions"><button class="go" data-q="${esc(u)}" data-k="gex">Copy ${esc(tvNice(u))} GEX</button><button data-q="${esc(u)}" data-k="kl">Copy ${esc(tvNice(u))} Key levels</button></div>
       <p class="hint" style="margin:4px 0 0">You copied GEX ${at(u, "gex")}, Key levels ${at(u, "kl")}. <span id="tvq_${u.replace(/\W/g, "")}_gex"></span> <span id="tvq_${u.replace(/\W/g, "")}_kl"></span></p></div>`;
@@ -64,7 +64,7 @@ async function comboCopy(t, btn) {
     TV2.copied["combo:" + t] = Date.now(); tv2Save();
     btn.textContent = `Copied ${r.levels} ${t} levels`;
     const h = document.getElementById("tvc_" + t);
-    if (h) h.textContent = `${r.mapped ? (t === "SPX" ? "ES" : "NQ") + " points (estimated)" : t + " units: save a basis on Key levels"}, data ${new Date(r.data_as_of).toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit", hour12: false })} ET${r.cut ? `, ${r.cut} far levels left out to fit` : ""}.`;
+    if (h) h.textContent = `${r.mapped ? (t === "SPX" ? "ES" : "NQ") + " points (estimated)" : t + " units: save a basis on Key levels"}, data ${new Date(r.data_as_of).toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit", hour12: true })} ET${r.cut ? `, ${r.cut} far levels left out to fit` : ""}.`;
   } catch (e) { btn.textContent = old; alert(`Could not copy the ${t} levels: ` + (e.msg || e.message)); }
   setTimeout(() => { btn.disabled = false; btn.textContent = old; }, 5000);
 }
@@ -86,7 +86,7 @@ async function dayMapScript(btn, dl) {
 function tvComboPanel() {
   const list = comboList();
   if (!list.length) return "";
-  const at = t => { const c = TV2.copied["combo:" + t]; return c ? new Date(c).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false }) : "not yet"; };
+  const at = t => { const c = TV2.copied["combo:" + t]; return c ? new Date(c).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true }) : "not yet"; };
   const col = ([t]) => `<div class="tvqcol"><h3 style="margin:0 0 6px">Q DATA ${t}</h3>
       <div class="actions"><button class="go" data-cc="${t}">Copy ${t} combined</button></div>
       <p class="hint" style="margin:4px 0 0">You copied: ${at(t)}. <span id="tvc_${t}"></span></p>
@@ -109,7 +109,7 @@ async function proCopy(t, btn) {
     TV2.copied["pro:" + t] = Date.now(); tv2Save();
     btn.textContent = `Copied ${r.levels} ${t} levels`;
     const h = document.getElementById("tvp_" + t);
-    if (h) h.innerHTML = `Draws on <b>${esc(r.roots)}</b> only. Data ${new Date(r.data_as_of).toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit", hour12: false })} ET.<br>`
+    if (h) h.innerHTML = `Draws on <b>${esc(r.roots)}</b> only. Data ${new Date(r.data_as_of).toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit", hour12: true })} ET.<br>`
       + Object.entries(r.counts || {}).map(([k, n]) => `<span class="pchip">${esc((r.layers || {})[k] || k)} <b>${n}</b></span>`).join(" ");
   } catch (e) { btn.textContent = old; alert(`Could not copy the ${t} levels: ` + (e.msg || e.message)); }
   setTimeout(() => { btn.disabled = false; btn.textContent = old; }, 5000);
@@ -124,7 +124,7 @@ async function proScript(btn, dl) {
 function tvProPanel() {
   const list = comboList();
   if (!list.length) return "";
-  const at = t => { const c = TV2.copied["pro:" + t]; return c ? new Date(c).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false }) : "not yet"; };
+  const at = t => { const c = TV2.copied["pro:" + t]; return c ? new Date(c).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true }) : "not yet"; };
   const box = { NDX: 1, QQQ: 2, SPX: 3 };
   const col = ([t]) => `<div class="tvqcol procol"><div class="prohead"><span class="fk">BOX ${box[t] || 4}</span><b>${t}</b><span class="dim">${esc(PROCHART[t] || "")}</span></div>
       <div class="actions"><button class="go" data-pc="${t}">Copy ${t}</button></div>
@@ -195,7 +195,7 @@ function tvSound(tier) {
 }
 function tvBanner(evs) {
   const gex = evs.filter(e => e.ind === "gex"), other = evs.filter(e => e.ind !== "gex");
-  const tm = e => { try { return new Date(e.data_ts).toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit", hour12: false }); } catch (x) { return ""; } };
+  const tm = e => { try { return new Date(e.data_ts).toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit", hour12: true }); } catch (x) { return ""; } };
   const list = evs.slice(0, 6).map(e => `<li><b class="${e.ind === "gex" ? "tvgex" : ""}">${e.ind === "gex" ? "GEX" : "Levels"}</b> ${esc(e.text)} <span class="dim">${tm(e)} ET data</span></li>`).join("");
   const d = document.createElement("div"); d.className = "toastmsg tvalert";
   d.innerHTML = `<button data-x>Close</button><b>${gex.length ? "GEX levels changed" : "Levels changed"} (${evs.length}) ${esc(String(evs[0].underlying || "").replace(/^_/, ""))}</b><ul style="margin:4px 0;padding-left:1.1em">${list}</ul>${evs.length > 6 ? `<span class="dim">+${evs.length - 6} more in the Level log</span><br>` : ""}
@@ -238,11 +238,11 @@ R.tv = async function () {
   TVW.alerts = al;
   const lastChange = ind => log.events.find(e => e.ind === ind && e.action !== "session");
   const stale = ind => { const c = TV2.copied[S.u + ":" + ind], e = lastChange(ind); return c && e && new Date(e.ts).getTime() > c; };
-  const copiedAt = ind => { const c = TV2.copied[S.u + ":" + ind]; return c ? new Date(c).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false }) : "not yet"; };
+  const copiedAt = ind => { const c = TV2.copied[S.u + ":" + ind]; return c ? new Date(c).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true }) : "not yet"; };
   const card = (ind, r) => `<div class="panel tvcard"><h2>${TVNAME[ind]}</h2>
       <p class="dim" style="margin:0 0 6px">${ind === "gex" ? "Gamma flips, call / put walls, 0DTE walls, the biggest GEX strikes and GEX zones." : "Open interest, volume, expected move, charm / vanna, dealer delta, new positions, HOD / LOD, stack zones, Game plan setups, VIX day and Quant targets. Heatmap included, off until you switch it on in the indicator."}</p>
       <div class="actions"><button class="go big" data-copy="${ind}">${TVBTN[ind]}</button>${stale(ind) ? `<span class="badge stale">changed since your last copy</span>` : ""}</div>
-      <p class="hint">${fmt(r.levels)} levels now${r.history ? `, ${fmt(r.history)} earlier positions (faded on the chart)` : ""}. Data as of ${esc(new Date(r.data_as_of).toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit", hour12: false }))} ET (about 15 min delayed). You copied: ${copiedAt(ind)}.${r.mapped ? "" : " No futures price or basis saved, so prices are index units (Key levels tab > Convert)."}${r.cut ? ` ${r.cut} far-away levels left out to fit.` : ""}${r.catching_up ? ` <b>Still replaying today's stored data so every level gets its real start time: wait a minute or two, then copy.</b>` : ""}</p>
+      <p class="hint">${fmt(r.levels)} levels now${r.history ? `, ${fmt(r.history)} earlier positions (faded on the chart)` : ""}. Data as of ${esc(new Date(r.data_as_of).toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit", hour12: true }))} ET (about 15 min delayed). You copied: ${copiedAt(ind)}.${r.mapped ? "" : " No futures price or basis saved, so prices are index units (Key levels tab > Convert)."}${r.cut ? ` ${r.cut} far-away levels left out to fit.` : ""}${r.catching_up ? ` <b>Still replaying today's stored data so every level gets its real start time: wait a minute or two, then copy.</b>` : ""}</p>
       ${ind === "gex" ? `<div class="tvback"><h3 style="margin:10px 0 4px">Backtest: an earlier day's GEX</h3>
         ${dd.days.length ? `<div class="actions"><select id="tvday">${dd.days.map(x => `<option value="${esc(x.day)}">${esc(x.weekday)} ${esc(x.day)} (${fmt(x.levels)}${x.exact ? "" : ", older"})</option>`).join("")}</select>
           <button id="tvdaycopy">Copy GEX levels for this day</button></div>

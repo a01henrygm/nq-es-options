@@ -2,9 +2,10 @@
 
 register() is called from create_app with that function's helpers (see api_more.register for the namespace)."""
 from __future__ import annotations
-from datetime import datetime, time as dtime, timedelta
+from datetime import datetime, time as dtime, timedelta, timezone
 from statistics import median
 
+import json
 import os
 import re
 
@@ -19,6 +20,7 @@ from .services import behavior as bh
 from .services import playbook as pbk
 from .services import chart_read as cr
 from .services import flows as fl
+from .services import garch
 from .services import gameplan as gp
 from .services import stack as sk
 from .services import quant as qt
@@ -97,6 +99,10 @@ def register(app, h):
                 open_note = f"The first price this app saw today was {late:.0f} minutes after 9:30, so it stands in for the open. TradingView uses the real open."
         hi = max((p for _, p in rth), default=None)
         lo = min((p for _, p in rth), default=None)
+        bar = json.loads(db.get_meta(f"daybar:{u}") or "{}")                  # iPhone app: the session's real open, high and low, even when opened late
+        if bar.get("day") == day.isoformat() and bar.get("o"):
+            open_px, open_note = bar["o"], None
+            hi, lo = max(bar["h"], hi or bar["h"]), min(bar["l"], lo or bar["l"])
         dm = [r for r in series(u, "day_move", day) if r["t"] >= iso(op)]
         dm_open = dm[0] if dm else None
         cur = idy.day_move(snap.contracts, snap.spot, now)
@@ -106,6 +112,9 @@ def register(app, h):
             sig_open = qt.sigma_from_move(cur["points"], cur["method"])
         else:
             sig_open = None
+        gv = garch.today(db, u, day)
+        if gv and (open_px or snap.spot):                      # the day's one SD is GARCH's: the same number from the open to the close
+            sig_open = (open_px or snap.spot) * gv["sigma"]
         tnow = to_et(now)
         if tnow.date() == day and op <= tnow <= cl:
             mins_left = (cl - tnow).total_seconds() / 60
@@ -279,6 +288,7 @@ def register(app, h):
             drift = None
         big = pbk.biggest(lm["levels"], spot, sig)                      # 1.26.0: every level within ~3 expected moves
         best, conf, scores, reasons = pbk.pick(lm["regime"]["state"], spot, flip, moved, drift, U)
+        reach = c["sig_rem"] or c["sig_open"] or 0.006 * spot           # the drawing goes no further than the move left in the day
         sc = pbk.scenarios(big, spot, sig, U, {"call_wall": z.get("call_wall"), "put_wall": z.get("put_wall"), "flip": flip})
         # 1.26.0: the chart starts at the earliest price the app has stored (earlier days too), not at today's 9:30 open
         rows = []
@@ -293,11 +303,22 @@ def register(app, h):
             t0 = first.replace(minute=first.minute - first.minute % tf, second=0, microsecond=0)
             for k in bh.candles(rows, t0, tf)[-4000:]:
                 candles.append({"t": iso(k["t"]), "o": U(k["o"]), "h": U(k["h"]), "l": U(k["l"]), "c": U(k["c"])})
+        traded = json.loads(db.get_meta("nq_bars") or "{}") if c["root"] == "NQ" and mapped else {}
+        if traded:                                             # iPhone app: NQ's own traded candles, wherever they are in
+            real = {}
+            for m_ in sorted(map(int, traded)):
+                o_, h_, l_, c_ = traded[str(m_)]
+                k = real.setdefault(m_ - m_ % tf, [o_, h_, l_, c_])
+                k[1], k[2], k[3] = max(k[1], h_), min(k[2], l_), c_
+            full = {iso(datetime.fromtimestamp(b_ * 60, timezone.utc)): v for b_, v in real.items()}
+            keep = {k["t"]: k for k in candles}
+            keep.update({t_: {"t": t_, "o": v[0], "h": v[1], "l": v[2], "c": v[3]} for t_, v in full.items()})
+            candles = sorted(keep.values(), key=lambda k: parse_ts(k["t"]))
         n_proj = int(max(24, min(48, (c["mins_left"] or 0) / tf))) if c["mins_left"] else 30
         start = parse_ts(candles[-1]["t"]) if candles else now
         proj_t = [iso(start + timedelta(minutes=tf * (i + 1))) for i in range(n_proj)]
         for i, k in enumerate(pbk.SCEN):
-            p = pbk.path(sc["_path"][k], n_proj, U, seed=11 + i)
+            p = pbk.path(pbk.within(sc["_path"][k], reach), n_proj, U, seed=11 + i)
             sc[k]["path"] = [dict(x, t=proj_t[j]) for j, x in enumerate(p[:n_proj])]
             sc[k].update({"title": pbk.TITLE[k], "color": pbk.COLOR[k], "score": scores[k], "picked": k == best})
         sc.pop("_path")
@@ -318,7 +339,7 @@ def register(app, h):
                 "regime": {k_: rg[k_] for k_ in ("state", "title", "tagline", "color")}, "minutes_left": c["mins_left"],
                 "sigma_remaining": (sig * (c["ratio"] or 1)) if sig else None, "rule": pbk.RULE,
                 "note": "Scenarios to picture how each level should react, not forecasts. The pick uses my own scoring of the app's readings and is not backtested. "
-                        "Projected candles are drawn from the plan, not predicted."}
+                        "The dashed line is the plan drawn out, not real prices and not a prediction. It stops at one expected move for the time left today."}
 
     # ---- chart read: a screenshot of your chart, marked up --------------------------------------------------------------
     def calls_for(u, convention, c=None):
@@ -755,5 +776,7 @@ def register(app, h):
                         "Uses the app's stored prices (about every 2 minutes), so very fast moves can be judged loosely. Needs weeks of cards to mean anything."}
 
     from types import SimpleNamespace
+    from .api_models import register as register_models
+    register_models(app, h, SimpleNamespace(context=context))
     from .api_tabs import register as register_tabs
     register_tabs(app, h, SimpleNamespace(context=context, stack_map=stack_map, level_map=level_map, game_plan=game_plan, quant=quant))

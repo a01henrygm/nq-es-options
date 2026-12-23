@@ -329,6 +329,31 @@ def create_app(primary_settings: Settings, primary_db: Database, primary_collect
                                      "note": "Based on the futures prices you typed in, not a data feed."}
         return actual
 
+    def garch_levels(u, snap, now):
+        """The open +/- 1, 2, 3 SD of GARCH's forecast: the same numbers all day. None without enough history."""
+        from .services import garch
+        ref = to_et(snap.source_ts or now)
+        g = garch.today(db, u, ref.date())
+        if not g:
+            return None
+        import json as _json
+        bar = _json.loads(db.get_meta(f"daybar:{u}") or "{}")
+        o = bar.get("o") if bar.get("day") == ref.date().isoformat() else None
+        if not o:
+            for r in db.price_history(u, 6000):
+                t = parse_ts(r["source_ts"] or r["retrieved_at"])
+                if t and to_et(t).date() == ref.date() and (to_et(t).hour, to_et(t).minute) >= (9, 30):
+                    o = r["price"]
+                    break
+        if not o:
+            return None
+        conv, info = futures_converter(u, snap, now)
+        sd = o * g["sigma"]
+        return {"open": o, "sigma": g["sigma"], "sd": sd, "root": info.get("root") if conv else None,
+                "levels": [{"k": k, "price": o + k * sd, "futures": conv(o + k * sd) if conv else None} for k in (3, 2, 1, -1, -2, -3)],
+                "note": f"GARCH(1,1) on {g['n']} {g['proxy']} sessions through {g['last']}: one SD today is {g['sigma'] * 100:.2f}% of the 9:30 open ({o:,.2f}). "
+                        "Worked out from past sessions only, so it does not move during the day and does not know about today's news."}
+
     @app.get("/api/analytics/expected-move")
     def expected(underlying: str, expiration: str | None = None, days: float | None = None):
         u = underlying_ok(underlying)
@@ -336,7 +361,7 @@ def create_app(primary_settings: Settings, primary_db: Database, primary_collect
         m, _, now = meta(snap)
         d = an.expected_move(snap.contracts, snap.spot, now, expiration, days)
         actual = actual_move(u, snap, now, d)
-        return {"meta": m, "data": d, "actual": actual,
+        return {"meta": m, "data": d, "actual": actual, "garch": garch_levels(u, snap, now),
                 "note": f"{u} is not the futures contract. Use /api/analytics/levels for futures estimates."}
 
     @app.get("/api/analytics/moves")
@@ -667,6 +692,19 @@ def create_app(primary_settings: Settings, primary_db: Database, primary_collect
         m["new_positions_from"] = poi_t
         lv = build_levels(snap, now, convention, fr, top=top, expirations=exps(expiration), per_expiry=by_expiry, mid=mid, moves=moves, gex_top=gex_top,
                           greek_top=greek_top, prev_oi=poi or None, iv_top=iv_top)
+        ge = garch_levels(u, snap, now)
+        if ge:                                               # today's expected move is GARCH's and stays put; later expiries keep the options' own
+            today_ = to_et(snap.source_ts or now).date().isoformat()
+            em = [x for x in lv if x["category"] in ("expected_move", "expected_move_ext") and (x.get("inputs") or {}).get("expiry") == today_]
+            if em:
+                lv = [x for x in lv if not any(x is y for y in em)]
+                for x in ge["levels"]:
+                    if abs(x["k"]) < 3:
+                        y = dict(em[0], category="expected_move" if abs(x["k"]) == 1 else "expected_move_ext", value=x["price"],
+                                 label=f"{'Expected move' if abs(x['k']) == 1 else 'Extended move'} {'up' if x['k'] > 0 else 'down'} {abs(x['k'])} SD (GARCH, fixed)",
+                                 method=ge["note"], inputs={"open": ge["open"], "sigma": ge["sigma"], "sd": abs(x["k"]), "expiry": today_})
+                        y.pop("low", None), y.pop("high", None)
+                        lv.append(y)
         for cl in db.list_custom_levels(u):
             lv.append({"instrument": snap.underlying, "source_timestamp": m["source_timestamp"], "data_status": fr.status, "provider": snap.provider,
                        "category": "custom", "label": cl["label"], "value": cl["value"], "method": "Typed in by you", "inputs": {},

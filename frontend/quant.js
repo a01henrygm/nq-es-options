@@ -128,7 +128,7 @@ Object.assign(R, {
       <button id="qgo" class="go">Run</button>${pineButtons("qpine", "qpinedl")}</div>`;
     const rules = (pb.rules || []).map((r, i) => `<div class="card"><b style="font-size:1.05em">${i + 1}. ${esc(r[0])}</b>${esc(r[1])}</div>`).join("");
     const tg = (pb.targets || []).map(t => `<tr><td>${esc(t.label)}</td><td class="num"><b>${fmt(t.price, 2)}</b></td><td>${esc(t.side)}</td><td class="num">${t.chance != null ? pc0(t.chance) : "-"}</td></tr>`).join("");
-    const flips = (pb.flips || []).map(f => `<li>${esc(etx(f.t).slice(11, 16))} ET: ${esc(f.from)} to <b style="color:${QCOL[f.to]}">${esc(f.to)}</b> gamma</li>`).join("");
+    const flips = (pb.flips || []).map(f => `<li>${esc(hm12(etx(f.t)))} ET: ${esc(f.from)} to <b style="color:${QCOL[f.to]}">${esc(f.to)}</b> gamma</li>`).join("");
     const mrBlock = !mr.available ? note(mr.reason) : `<div class="grid">
         ${card("Verdict", `<span style="color:${mr.significant ? "#3fb96a" : mr.lean === "unclear" ? "#e6b422" : "#e5534b"};font-size:.8em">${esc(mr.verdict)}</span>`)}
         ${card("t statistic", fmt(mr.t_stat, 2), `needs ${fmt(mr.t_limit, 1)} or lower`)}
@@ -165,7 +165,7 @@ Object.assign(R, {
     $("qgo").onclick = go; $("qmodel").onchange = go; $("qstop").onkeydown = e => { if (e.key === "Enter") go(); };
     wirePine("qpine", "qpinedl");
     if (mc.available) {
-      const k = D.ratio || 1, f = mc.fan, t0 = new Date(m.calculated_at || Date.now()).getTime(), tl = f.minutes.map(mn => new Date(t0 + mn * 60000).toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit", hour12: false }));
+      const k = D.ratio || 1, f = mc.fan, t0 = new Date(m.calculated_at || Date.now()).getTime(), tl = f.minutes.map(mn => new Date(t0 + mn * 60000).toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit", hour12: true }));
       const tr = f.paths.map(pth => ({ type: "scatter", mode: "lines", x: tl, y: pth.map(v => v * k), line: { width: 1, color: pth[pth.length - 1] >= f.start ? "rgba(63,185,106,.28)" : "rgba(229,83,75,.28)" }, hoverinfo: "skip", showlegend: false }));
       const band = (key, dash, w, col, name) => ({ type: "scatter", mode: "lines", x: tl, y: f.bands[key].map(v => v * k), name, line: { dash, width: w, color: col }, hovertemplate: `${name} %{y:,.2f}<extra></extra>` });
       tr.push(band("p05", "dash", 1.6, "#e6b422", "5% (low end)"), band("p95", "dash", 1.6, "#e6b422", "95% (high end)"), band("p25", "dot", 1.4, "#cfd6e0", "25%"), band("p75", "dot", 1.4, "#cfd6e0", "75%"), band("p50", "solid", 2.6, "#ffffff", "Middle path"));
@@ -370,7 +370,7 @@ Object.assign(R, {
     $("smk").value = String(S.smk || 3); $("smt").value = String(S.smt || 0.05);
     $("smk").onchange = () => { S.smk = +$("smk").value; saveUI(); render(); };
     $("smt").onchange = () => { S.smt = +$("smt").value; saveUI(); render(); };
-    const P = j.price, tl = P.map(p => etx(p.t).slice(11, 16)), tr = [], sh = [], an = [];
+    const P = j.price, tl = P.map(p => hm12(etx(p.t))), tr = [], sh = [], an = [];
     if (P.length) tr.push({ type: "scatter", mode: "lines", x: tl, y: P.map(p => p.price * k), name: "Price", line: { color: "#fff", width: 2 }, hovertemplate: "Price %{y:,.2f}<extra></extra>" });
     const pad = Math.max(2, j.spot * k * 0.00012);
     j.stacks.forEach(s => {

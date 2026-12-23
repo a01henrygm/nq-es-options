@@ -3,12 +3,13 @@ const $ = id => document.getElementById(id);
 const big = n => n == null || isNaN(n) ? "-" : (Math.abs(n) >= 1e12 ? (n / 1e12).toFixed(2) + " trillion" : Math.abs(n) >= 1e9 ? (n / 1e9).toFixed(2) + " billion" : Math.abs(n) >= 1e6 ? (n / 1e6).toFixed(1) + " million" : fmt(n));
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const fmt = (n, d = 0) => n == null || isNaN(n) ? "-" : Number(n).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
-const et = iso => iso ? new Date(iso).toLocaleString("en-US", { timeZone: "America/New_York", hour12: false, month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" }) + " ET" : "none supplied";
-const TABS = [["home", "Home"], ["gameplan", "Game plan"], ["levels", "Key levels"], ["bias", "Bias and plan"], ["session", "Session"], ["regime", "Regime"], ["vix", "Volatility (VIX)"], ["earnings", "Earnings"], ["levelmap", "Level map"], ["playbook", "Playbook"], ["stackmap", "Stack map"], ["chartread", "Chart read"], ["hodlod", "HOD / LOD"], ["quant", "Quant lab"], ["overview", "All symbols"], ["sheet", "Pre-market sheet"],
+const hm12 = s => { const [h, m] = s.slice(11, 16).split(":"); return `${h % 12 || 12}:${m} ${h < 12 ? "AM" : "PM"}`; };      // "2026-12-23 13:00:00" to "1:00 PM"
+const et = iso => iso ? new Date(iso).toLocaleString("en-US", { timeZone: "America/New_York", hour12: true, month: "short", day: "numeric", hour: "numeric", minute: "2-digit", second: "2-digit" }) + " ET" : "none supplied";
+const TABS = [["home", "Home"], ["gameplan", "Game plan"], ["levels", "Key levels"], ["bias", "Bias and plan"], ["session", "Session"], ["regime", "Regime"], ["vix", "Volatility (VIX)"], ["earnings", "Earnings"], ["levelmap", "Level map"], ["playbook", "Playbook"], ["stackmap", "Stack map"], ["chartread", "Chart read"], ["hodlod", "HOD / LOD"], ["models", "Models"], ["quant", "Quant lab"], ["overview", "All symbols"], ["sheet", "Pre-market sheet"],
   ["chain", "Options chain"], ["gex", "GEX by strike"], ["zerodte", "0DTE GEX"], ["flip", "Gamma flip"], ["flows", "Charm and vanna"], ["oi", "Open interest"], ["volume", "Volume"], ["heatmap", "Activity heatmap"], ["imap", "Interval map"], ["preopen", "Overnight changes"],
   ["iv", "IV by strike"], ["surface", "Vol surface"], ["move", "Expected move"], ["delta", "Delta exposure"], ["journal", "Journal"], ["scorecard", "Scorecard"], ["react", "Level reactions"], ["flow", "Unusual volume"],
   ["events", "Events"], ["history", "History"], ["replay", "Replay"], ["tv", "TradingView"], ["stratqs", "Strat QS"], ["status", "Data status"], ["phone", "Phone access"]];
-const TABICON = { vix: "implied_volatility", earnings: "calendar", replay: "live_charts", home: "home", gameplan: "insights", levels: "key_levels", bias: "insights", session: "live_charts", regime: "market_data", levelmap: "live_charts", playbook: "live_charts", stackmap: "tools", chartread: "search", hodlod: "volume", quant: "delta", overview: "watchlist", sheet: "reports", chain: "search", gex: "options_analytics",
+const TABICON = { vix: "implied_volatility", earnings: "calendar", replay: "live_charts", home: "home", gameplan: "insights", levels: "key_levels", bias: "insights", session: "live_charts", regime: "market_data", levelmap: "live_charts", playbook: "live_charts", stackmap: "tools", chartread: "search", hodlod: "volume", models: "volatility_smile", quant: "delta", overview: "watchlist", sheet: "reports", chain: "search", gex: "options_analytics",
   zerodte: "gamma", flip: "logout", flows: "options_flow", oi: "open_interest", volume: "volume", heatmap: "tools", imap: "live_charts", preopen: "news", iv: "implied_volatility", surface: "data_feeds", move: "market_data",
   delta: "delta", journal: "account", scorecard: "reports", react: "alerts", flow: "options_flow", events: "calendar", history: "news", status: "settings", phone: "help", tv: "key_levels", stratqs: "insights" };
 const RB = [[128, 0, 255], [47, 139, 245], [27, 224, 214], [127, 233, 122], [255, 211, 77], [255, 122, 46], [255, 0, 0]];
@@ -80,10 +81,11 @@ const FAMILIES = [["flip", "Gamma flip", ["gamma_flip"], "#ffc400"], ["gex", "GE
   ["vanna", "Vanna (est.)", ["vanna_pos_zone", "vanna_neg_zone"], "#c77dff"], ["dex", "Dealer delta (est.)", ["dex_pos_zone", "dex_neg_zone"], "#4cc9f0"],
   ["new", "New positions", ["new_call_zone", "new_put_zone"], "#b5e48c"], ["iv", "IV walls", ["iv_vega_wall", "iv_spike", "iv_skew_flip"], "#a3e635"], ["mine", "My levels", ["custom"], "#ffffff"]];
 const ALLCATS = new Set(FAMILIES.flatMap(f => f[2]));
-const GROUPS = [["Desk", ["home", "gameplan", "levels", "bias", "playbook", "overview", "sheet"]], ["Maps", ["levelmap", "stackmap", "chartread", "hodlod", "quant", "session", "regime"]],
+const GROUPS = [["Desk", ["home", "gameplan", "levels", "bias", "playbook", "overview", "sheet"]], ["Maps", ["levelmap", "stackmap", "chartread", "hodlod", "models", "quant", "session", "regime"]],
   ["Options", ["chain", "gex", "zerodte", "flip", "flows", "delta", "oi", "volume", "heatmap", "imap", "preopen"]], ["Volatility", ["vix", "iv", "surface", "move", "earnings"]],
   ["Review", ["journal", "scorecard", "react", "flow", "events", "history", "replay"]], ["System", ["tv", "stratqs", "status", "phone"]]];
 const HELP = {
+  models: ["Statistical models on about three years of sessions: a volatility map, a 0-100 volatility index, the market's hidden regime, how far the day usually runs, whether yesterday's high and low hold or break, and how fast price snaps back to VWAP.", "Everything except the snap-back is worked out before the open and does not move during the day. Scores next to the models come from days they had not seen. They describe what usually happens, not what will."],
   imap: ["A time x strike map of one exposure through the day: GEX, dealer delta (DEX), charm, vanna, volume or open interest. Each column is one interval, each row a strike in futures points, brighter = bigger. Price runs through it as a white line, with the gamma flip and walls.", "Switch the measure with the buttons, pick any stored day, all expiries or 0DTE only, and the interval (every snapshot up to 30 minutes). Tap the chart to zoom. Delta exposure, charm, vanna, volume and open interest are saved over time from 1.30.0 on; GEX works for every stored day."],
   stratqs: ["Everything for the Q DATA Gamma Strategy, a TradingView strategy that trades only from Q DATA's levels: the current gamma regime and the levels it will use, one copy button for each of its two paste boxes, past days for backtesting, the strategy script and the setup steps.", "The regime decides the playbook: above the gamma flip it fades levels, below it it trades breaks. It also fades the projected HOD / LOD, trades stack zones by their HOLD / BREAK read and plays the afternoon pin toward the biggest 0DTE strike. After pasting new levels, re-create the TradingView alert."],
   tv: ["The two TradingView indicators: Q DATA GEX (gamma levels) and Q DATA Levels (everything else). Add each to TradingView once; when levels change Q DATA alerts you, then copy and paste the new levels.", "Each level starts on your chart at the options data time it first appeared, and moves show as faded steps. Zones only near price, and every label says what price should do there. The Level log lists every change with its time."],
@@ -180,6 +182,8 @@ function plot(div, traces, layout, opts) {
     if (z.y) L.yaxis = Object.assign({}, L.yaxis, { range: z.y, autorange: false });
     if (z.cam) L.scene = Object.assign({}, L.scene, { camera: z.cam });
   }
+  if (traces.some(t => t.x && typeof t.x[0] === "string" && /^\d{4}-\d\d-\d\d \d\d:/.test(t.x[0])))         // clock times as 1:00 PM
+    L.xaxis = Object.assign({ hoverformat: "%b %-d, %-I:%M %p", tickformatstops: [{ dtickrange: [null, 86400000 - 1], value: "%-I:%M %p" }, { dtickrange: [86400000, null], value: "%b %-d" }] }, L.xaxis);
   wrapChart(el);
   Plotly.react(el, traces, L, locked ? Object.assign({}, PCFG, { scrollZoom: false }) : PCFG).then(() => {
     if (!el._hooked) { el._hooked = true; hookChart(el); }
@@ -343,7 +347,7 @@ const R = {
         if (!r.ok) throw new Error((await r.json()).detail || "Could not build the levels");
         const j = await r.json();
         try { await copyText(j.text); } catch (e) { showText("Copy these levels", j.text); }
-        b.textContent = `Copied ${j.levels} levels`; $("klmsg").textContent = `${j.showing}, prices in ${j.mapped ? "estimated futures points" : esc(S.u)}, data ${new Date(j.data_as_of).toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit", hour12: false })} ET${j.cut ? `, ${j.cut} far levels left out to fit TradingView's limit` : ""}. Now paste into the indicator's Levels setting.`;
+        b.textContent = `Copied ${j.levels} levels`; $("klmsg").textContent = `${j.showing}, prices in ${j.mapped ? "estimated futures points" : esc(S.u)}, data ${new Date(j.data_as_of).toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit", hour12: true })} ET${j.cut ? `, ${j.cut} far levels left out to fit TradingView's limit` : ""}. Now paste into the indicator's Levels setting.`;
         setTimeout(() => { if ($("klcopy")) { $("klcopy").textContent = "Copy Key levels"; $("klcopy").disabled = false; } }, 6000);
       } catch (e) { b.disabled = false; b.textContent = "Copy Key levels"; alert("Could not copy: " + e.message); }
     };
@@ -355,7 +359,7 @@ const R = {
       const t = $("fa").value.trim(); let as_of = null;
       if (t) { const [h, mi] = t.split(":").map(Number); const n = new Date(new Date().toLocaleString("en-US", { timeZone: "America/New_York" })); n.setHours(h, mi, 0, 0);
         const off = new Date() - new Date(new Date().toLocaleString("en-US", { timeZone: "America/New_York" })); as_of = new Date(n.getTime() + off).toISOString(); }
-      try { await fetch("/api/futures-price", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ root, price: parseFloat($("fp").value), contract: $("fc").value, as_of }) }).then(async r => { if (!r.ok) throw new Error((await r.json()).detail); }); render(); }
+      try { await fetch("/api/futures-price", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ root, price: parseFloat(String($("fp").value).replace(/[,\s$]/g, "")), contract: $("fc").value, as_of }) }).then(async r => { if (!r.ok) throw new Error((await r.json()).detail); }); render(); }
       catch (e) { alert("Could not save: " + e.message); }
     };
   },
@@ -599,6 +603,7 @@ const R = {
       <div class="card">Reference price<b>${fmt(d.reference_price, 2)}</b></div><div class="card">Expiry<b>${d.expiry}</b>${fmt(d.horizon_days, 2)} days</div>
       ${d.straddle ? `<div class="card">ATM straddle (strike ${fmt(d.straddle.strike, 2)})<b>+/- ${fmt(d.straddle.price, 2)}</b>${fmt(d.straddle.lower, 2)} to ${fmt(d.straddle.upper, 2)}</div>` : ""}
       ${d.iv_1sd ? `<div class="card">One std. dev. from ATM IV ${fmt(d.iv_1sd.atm_iv * 100, 1)}%<b>+/- ${fmt(d.iv_1sd.move, 2)}</b>${fmt(d.iv_1sd.lower, 2)} to ${fmt(d.iv_1sd.upper, 2)}</div>` : ""}</div>
+      ${j.garch ? `<h3>GARCH levels for today (fixed)</h3><div class="scroll"><table><tr><th>Level</th><th>${esc(S.u.replace(/^_/, ""))}</th>${j.garch.root ? `<th>${esc(j.garch.root)}</th>` : ""}</tr>${j.garch.levels.map(x => `<tr><td><b>${x.k > 0 ? "+" : "-"}${Math.abs(x.k)} SD</b></td><td class="num">${fmt(x.price, 2)}</td>${j.garch.root ? `<td class="num"><b>${fmt(x.futures, 2)}</b></td>` : ""}</tr>`).join("")}</table></div><p class="hint">${esc(j.garch.note)}</p>` : ""}
       ${note(d.note + " " + j.note)}<p class="dim">Straddle = call mid + put mid at the strike nearest spot. One std. dev. = spot x ATM IV x sqrt(time to expiry). Values are in ${esc(S.u)} units.</p>${actual}`);
   },
   async delta() {
@@ -739,7 +744,7 @@ const R = {
     if (!j.available) { $("view").innerHTML = `<div class="panel"><h2>History, ${esc(S.u)}</h2>${note(j.reason)}</div>`; return; }
     const sm = j.summary, root = j.futures_root || "futures", k = j.futures_ratio, nq = v => v == null || !k ? null : v * k, ix = S.u.replace(/^_/, "");
     const P = v => v == null ? "-" : (k ? fmt(v * k, 2) : fmt(v, 2)), unit = k ? root : ix;
-    const tme = iso => new Date(iso).toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit", hour12: false });
+    const tme = iso => new Date(iso).toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit", hour12: true });
     const mo = j.metric.options.find(o => o.name === j.metric.name) || j.metric.options[0];
     const res = r => r === "held" ? '<span style="background:#0f6e56;color:#9FE1CB;padding:2px 8px;border-radius:4px;font-weight:700">HELD</span>'
       : r === "broke" ? '<span style="background:#a32d2d;color:#F7C1C1;padding:2px 8px;border-radius:4px;font-weight:700">BROKE</span>' : '<span class="dim">not measured</span>';
@@ -776,13 +781,13 @@ const R = {
     const L = [["gamma_flip", "Gamma flip", "#e6b422", "solid"], ["call_wall", "Call wall", "#3fb96a", "solid"], ["put_wall", "Put wall", "#e5534b", "solid"], ["em_high", "Expected move high", "#7db7ff", "dot"], ["em_low", "Expected move low", "#7db7ff", "dot"]];
     plot("hc1", [{ type: "scatter", mode: "lines", x: tl, y: j.price.map(p => conv(p.price)), name: "Price", line: { color: "#fff", width: 2 }, hovertemplate: `Price %{y:,.2f}<extra></extra>` }]
       .concat(L.filter(([n]) => j.lines[n].length).map(([n, label, c, d]) => ({ type: "scatter", mode: "lines", x: j.lines[n].map(p => etx(p.t)), y: j.lines[n].map(p => conv(p.value)), name: label, line: { color: c, width: 1.6, dash: d, shape: "hv" }, hovertemplate: `${label} %{y:,.2f}<extra></extra>` }))),
-      LAY(`${j.day} in ${unit}`, { legend: { orientation: "h", y: -0.18 }, hovermode: "x unified", xaxis: { gridcolor: "#1E2840", tickformat: "%H:%M" }, yaxis: { gridcolor: "#1E2840", tickformat: ",.0f" } }));
+      LAY(`${j.day} in ${unit}`, { legend: { orientation: "h", y: -0.18 }, hovermode: "x unified", xaxis: { gridcolor: "#1E2840", tickformat: "%-I:%M %p" }, yaxis: { gridcolor: "#1E2840", tickformat: ",.0f" } }));
     const isPrice = ["gamma_flip", "expected_move_straddle"].includes(j.metric.name), mv = v => isPrice && j.metric.name === "gamma_flip" ? conv(v) : v;
     const fmtY = j.metric.name === "total_net_gex" ? ".3s" : j.metric.name === "atm_iv_front" ? ".1%" : ",.2f";
     plot("hc2", [{ type: "bar", x: j.metric.daily.map(d => d.day), y: j.metric.daily.map(d => mv(d.value)), marker: { color: j.metric.daily.map(d => d.day === j.day ? "#e6b422" : "#2f8bf5") }, hovertemplate: `%{x}<br>%{y:${fmtY}}<extra></extra>` }],
       LAY("End of each day", { showlegend: false, xaxis: { type: "category", gridcolor: "#1E2840" }, yaxis: { gridcolor: "#1E2840", tickformat: fmtY } }));
-    plot("hc3", [{ type: "scatter", mode: "lines", x: j.metric.intraday.map(p => etx(p.t)), y: j.metric.intraday.map(p => mv(p.value)), line: { color: "#2f8bf5", width: 2 }, hovertemplate: `%{x|%H:%M}<br>%{y:${fmtY}}<extra></extra>` }],
-      LAY(`Through ${j.day}`, { showlegend: false, xaxis: { gridcolor: "#1E2840", tickformat: "%H:%M" }, yaxis: { gridcolor: "#1E2840", tickformat: fmtY } }));
+    plot("hc3", [{ type: "scatter", mode: "lines", x: j.metric.intraday.map(p => etx(p.t)), y: j.metric.intraday.map(p => mv(p.value)), line: { color: "#2f8bf5", width: 2 }, hovertemplate: `%{x|%-I:%M %p}<br>%{y:${fmtY}}<extra></extra>` }],
+      LAY(`Through ${j.day}`, { showlegend: false, xaxis: { gridcolor: "#1E2840", tickformat: "%-I:%M %p" }, yaxis: { gridcolor: "#1E2840", tickformat: fmtY } }));
   },
   async status() {
     const s = await api("/status");
@@ -965,7 +970,7 @@ async function scenariosPanel() {
 // ---- 1.43.0: terminal navigation - six function groups (Alt+1..6), a strip of functions with their codes, a command line (/ or Ctrl+K),
 // a monitor of every symbol, a status line with the New York clock and a wire of the open symbol's level changes ----
 const CODES = { home: "HOME", gameplan: "PLAN", levels: "KEY", bias: "BIAS", playbook: "PLAY", overview: "ALL", sheet: "PRE",
-  levelmap: "LMAP", stackmap: "STK", chartread: "READ", hodlod: "HL", quant: "QNT", session: "SESS", regime: "REG",
+  levelmap: "LMAP", stackmap: "STK", chartread: "READ", hodlod: "HL", models: "MDL", quant: "QNT", session: "SESS", regime: "REG",
   chain: "CHN", gex: "GEX", zerodte: "0DTE", flip: "FLIP", flows: "CV", delta: "DEX", oi: "OI", volume: "VOL", heatmap: "HEAT", imap: "IMAP", preopen: "OVN",
   vix: "VIX", iv: "IV", surface: "SURF", move: "EM", earnings: "ERN",
   journal: "JRNL", scorecard: "SCOR", react: "REAC", flow: "UVOL", events: "EVT", history: "HIST", replay: "RPLY",
@@ -1027,7 +1032,7 @@ function navWire() {
     if ((e.key === "/" && !typing) || (e.key.toLowerCase() === "k" && (e.ctrlKey || e.metaKey))) { e.preventDefault(); c.focus(); c.select(); return; }
     if (e.altKey && !e.ctrlKey && /^[1-6]$/.test(e.key)) { e.preventDefault(); openGroup(GROUPS[+e.key - 1][0]); }
   });
-  const tickClock = () => { $("sbclock").textContent = "NY " + new Date().toLocaleTimeString("en-US", { timeZone: "America/New_York", hour12: false }); };
+  const tickClock = () => { $("sbclock").textContent = "NY " + new Date().toLocaleTimeString("en-US", { timeZone: "America/New_York", hour12: true }); };
   tickClock(); setInterval(tickClock, 1000);
   wireTick(); setInterval(wireTick, 90000);
 }

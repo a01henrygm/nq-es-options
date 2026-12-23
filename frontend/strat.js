@@ -74,10 +74,10 @@ R.stratqs = async function () {
   const stackRows = [...lx.stacks].sort((a, b) => px == null ? 0 : Math.abs(a.price - px) - Math.abs(b.price - px)).slice(0, 4)
     .map(s => `<tr><td>${s.low > 0 ? P(s.low) + " - " + P(s.high) : P(s.price)}</td><td><b style="color:${s.read === "H" ? "#16a34a" : s.read === "B" ? "#dc2626" : "#ca8a04"}">${s.read === "H" ? "HOLD: fade it" : s.read === "B" ? "BREAK: trade the break" : "CHOP: skipped"}</b></td></tr>`).join("");
   const lastChange = ind => (log.events || []).find(e => e.ind === ind && e.action !== "session");
-  const copiedAt = ind => { const c = TV2.copied[sqKey(ind)]; return c ? new Date(c).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false }) : "not yet"; };
+  const copiedAt = ind => { const c = TV2.copied[sqKey(ind)]; return c ? new Date(c).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true }) : "not yet"; };
   const stale = ind => { const c = TV2.copied[sqKey(ind)], e = lastChange(ind); return c && e && new Date(e.ts).getTime() > c; };
   const anyStale = stale("gex") || stale("lv");
-  const asOf = g.data_as_of ? new Date(g.data_as_of).toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit", hour12: false }) + " ET" : "-";
+  const asOf = g.data_as_of ? new Date(g.data_as_of).toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit", hour12: true }) + " ET" : "-";
   const days = dd.days || [];
 
   $("view").innerHTML = `<div class="panel pagehead"><h2>Strat QS</h2>

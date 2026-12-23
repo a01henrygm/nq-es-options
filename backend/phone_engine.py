@@ -8,7 +8,6 @@ import os
 from datetime import timedelta
 from pathlib import Path
 
-NQ_CARRY = 0.0415
 LABEL = "Alpaca (free, close to exact)"
 
 
@@ -31,7 +30,12 @@ class PhoneEngine:
         self.provider = AlpacaProvider(self.s, self.clock)
         self.col = Collector(self.s, self.provider, self.db, self.clock)
         seed_events(self.db)
-        self.px, self.ndx = {}, None
+        self.px, self.bars_at = {}, None
+        self.qmin = {}                                            # QQQ's traded price by minute, to set beside NQ's
+        if self.db.get_meta("nq_source") != "traded":             # earlier versions estimated NQ from the index: none of that is kept
+            with self.db.conn() as c:
+                c.execute("DELETE FROM prices WHERE symbol='NQ'")
+            self.db.set_meta("nq_source", "traded")
         self.app = create_app(self.s, self.db, self.col, self.clock, source_notes=[{"name": "alpaca", "label": LABEL, "enabled": True, "reason": ""}])
 
     # ---- downloads ----
@@ -41,74 +45,164 @@ class PhoneEngine:
     def set_prices(self, text: str):
         """QQQ's price now. Stored straight away, so an NQ price typed at this moment is paired with it."""
         self.px.update(self.provider.prices(json.loads(text)))
+        self._day_bars(json.loads(text))
         if "QQQ" in self.px:
             p, t = self.px["QQQ"]
             self.db.save_price("QQQ", p, "alpaca", t, self.clock())
+            if t:
+                self.qmin[int(t.timestamp()) // 60] = p
+
+    def _day_bars(self, j):
+        """The session's real open, high and low: QQQ's own, and SPY's scaled to SPX."""
+        from .timeutil import ET, parse_ts, to_et
+        now = to_et(self.clock())
+        if now.weekday() > 4 or (now.hour, now.minute) < (9, 30):
+            return
+        for sym, u in (("QQQ", "QQQ"), ("SPY", "_SPX")):
+            b = ((j.get("snapshots") or j).get(sym) or {}).get("dailyBar") or {}
+            t, k = parse_ts(b.get("t")), self._scale(u, now.date())
+            if t and t.astimezone(ET).date() == now.date() and k and all(b.get(i) for i in "ohl"):
+                self.db.set_meta(f"daybar:{u}", json.dumps({"day": now.date().isoformat(), **{i: b[i] * k for i in "ohl"}}))
+
+    def _scale(self, u, day):
+        """SPX per SPY, set once a day so the open stays put. 1 for QQQ, None until SPX has been read."""
+        if u == "QQQ":
+            return 1.0
+        old = json.loads(self.db.get_meta("spx_scale") or "{}")
+        if old.get("day") == day.isoformat():
+            return old["k"]
+        snap = self.col.state.get(u, {}).get("snapshot")
+        if not snap or not snap.spot or "SPY" not in self.px:
+            return None
+        k = snap.spot / self.px["SPY"][0]
+        self.db.set_meta("spx_scale", json.dumps({"day": day.isoformat(), "k": k}))
+        return k
+
+    def bars_url(self) -> str:
+        """Every minute of the regular session, so the charts are complete even when the app was closed. The free plan gives them 15 minutes
+        late; the app's own live prices cover the rest. The first load takes the last five days, later ones only today."""
+        from urllib.parse import urlencode
+        from .timeutil import iso
+        now = self.clock()
+        if self.bars_at and (now - self.bars_at).total_seconds() < 600:
+            return ""
+        end = now - timedelta(minutes=16)
+        first = self.db.get_meta("bars_day") != end.date().isoformat()
+        return "https://data.alpaca.markets/v2/stocks/bars?" + urlencode({
+            "symbols": "QQQ,SPY", "timeframe": "1Min", "feed": "sip", "limit": 10000,
+            "start": iso(end - timedelta(days=5) if first else end.replace(hour=5, minute=0, second=0, microsecond=0)), "end": iso(end)})
+
+    def set_bars(self, texts) -> None:
+        from datetime import time
+        from .services import models
+        from .timeutil import parse_ts, to_et
+        now, rows = self.clock(), {}
+        for x in texts:
+            for s, bars in (json.loads(x).get("bars") or {}).items():
+                rows.setdefault(s, []).extend((parse_ts(b["t"]), b) for b in bars)
+        done = True
+        for sym, u in (("QQQ", "QQQ"), ("SPY", "_SPX")):
+            bars = sorted(((t, b) for t, b in rows.get(sym, []) if time(9, 30) <= to_et(t).time() < time(16, 0)), key=lambda x: x[0])
+            if bars and sym == "QQQ":
+                self.qmin = {**{int(t.timestamp()) // 60: b["c"] for t, b in bars[-390:]}, **{m: p for m, p in self.qmin.items() if m * 60 > bars[-1][0].timestamp()}}
+                self._pair()
+            if bars:
+                models.save_minutes(self.db, sym, [b for _, b in bars])
+            k = self._scale(u, to_et(now).date())
+            if not bars or not k:
+                done = done and not bars
+                continue
+            blocks, last = {}, {}
+            for t, b in bars:
+                blocks.setdefault(int(t.timestamp()) // 300, []).append((t, b))
+                last[to_et(t).date()] = t + timedelta(minutes=1)
+            pts, seen = [], set()
+            for block in blocks.values():                         # a price a minute, with each 5 minutes' true high and low among them
+                hi, lo = max(block, key=lambda x: x[1]["h"])[0], min(block, key=lambda x: x[1]["l"])[0]
+                for t, b in block:
+                    if to_et(t).date() not in seen or t == block[0][0]:
+                        seen.add(to_et(t).date())
+                        pts.append((t, b["o"] * k))
+                    for at, p in ((10, b["l"]), (20, b["h"])) if b["c"] >= b["o"] else ((10, b["h"]), (20, b["l"])):
+                        if t == (lo if p == b["l"] else hi):
+                            pts.append((t + timedelta(seconds=at), p * k))
+                    pts.append((t + timedelta(seconds=50), b["c"] * k))
+            covered = lambda t: to_et(t).date() in last and time(9, 30) <= to_et(t).time() and t < last[to_et(t).date()]
+            self.db.fill_prices(u, sorted(pts), "alpaca bars", now, covered)
+        if rows and done:
+            self.bars_at = now
+            self.db.set_meta("bars_day", (now - timedelta(minutes=16)).date().isoformat())
+
+    def daily_url(self) -> str:
+        """Past sessions for GARCH, once a day. Empty when today's are already here."""
+        from urllib.parse import urlencode
+        from .timeutil import to_et
+        today = to_et(self.clock()).date()
+        if self.db.get_meta("daily_day") == today.isoformat():
+            return ""
+        return "https://data.alpaca.markets/v2/stocks/bars?" + urlencode({
+            "symbols": "QQQ,SPY", "timeframe": "1Day", "adjustment": "split", "feed": "sip", "limit": 10000,
+            "start": (today - timedelta(days=1150)).isoformat(), "end": (today - timedelta(days=1)).isoformat()})
+
+    def half_url(self) -> str:
+        """Half-hour bars of the last weeks for the volatility map, asked for together with daily_url()."""
+        from urllib.parse import urlencode
+        from .timeutil import iso
+        end = self.clock() - timedelta(minutes=16)
+        return "https://data.alpaca.markets/v2/stocks/bars?" + urlencode({"symbols": "QQQ,SPY", "timeframe": "30Min", "adjustment": "split", "feed": "sip",
+                                                                         "limit": 10000, "start": iso(end - timedelta(days=45)), "end": iso(end)})
+
+    def set_half(self, texts) -> None:
+        from .services import models
+        for x in texts:
+            for s, bars in (json.loads(x).get("bars") or {}).items():
+                models.save_half(self.db, s, bars)
+
+    def set_daily(self, texts) -> None:
+        from .services import garch
+        from .timeutil import to_et
+        rows = {}
+        for x in texts:
+            for s, bars in (json.loads(x).get("bars") or {}).items():
+                rows.setdefault(s, []).extend((b["t"][:10], b["o"], b["c"], b["h"], b["l"]) for b in bars)
+        for s, r in rows.items():
+            garch.save_daily(self.db, s, r)
+        if rows:
+            self.db.set_meta("daily_day", to_et(self.clock()).date().isoformat())
 
     # ---- NQ without typing it ----
-    def set_index(self, text: str) -> bool:
-        """The Nasdaq-100 level now, from Hyperliquid's public XYZ100 market (its oracle is the spot index in the cash session; no key).
-        Paired with QQQ's trade of the same moment it gives NQ per QQQ point. The median of recent pairs is used, so one odd print does
-        not move the levels. Outside market hours QQQ stops trading, so nothing is paired and the last good value stays."""
+    def set_nq(self, text: str) -> bool:
+        """NQ futures as traded, from Yahoo's chart of NQ=F (about ten minutes late, a bar a minute). Nothing is worked out from the index:
+        NQ per QQQ point is MEASURED, NQ's traded price against QQQ's in the same minute, median of the last 15 shared minutes."""
+        r = json.loads(text)["chart"]["result"][0]
+        meta, q = r["meta"], r["indicators"]["quote"][0]
+        if not str(meta.get("symbol", "")).startswith("NQ") or not 5000 < float(meta["regularMarketPrice"]) < 200000:
+            return False
+        bars = {int(t) // 60: [o, h, lo, c] for t, o, h, lo, c in zip(r.get("timestamp") or [], q["open"], q["high"], q["low"], q["close"]) if None not in (o, h, lo, c)}
+        if bars:
+            self.db.set_meta("nq_bars", json.dumps(bars))
+        self.db.set_meta("nq_quote", json.dumps({"price": float(meta["regularMarketPrice"]), "t": int(meta["regularMarketTime"])}))
+        return self._pair(bars)
+
+    def _pair(self, bars=None) -> bool:
         from statistics import median
-        meta, ctx = json.loads(text)
-        px = next((float(c["oraclePx"]) for a, c in zip(meta["universe"], ctx) if a["name"] == "xyz:XYZ100" and c.get("oraclePx")), None)
+        bars = bars if bars is not None else {int(k): v for k, v in json.loads(self.db.get_meta("nq_bars") or "{}").items()}
+        both = sorted(set(bars) & set(self.qmin))[-15:]
+        if both:
+            k = median(bars[m][3] / self.qmin[m] for m in both)
+            if 30 < k < 60:
+                self.db.set_meta("nq_ratio", json.dumps({"k": k, "minutes": len(both), "t": both[-1] * 60}))
+        got = json.loads(self.db.get_meta("nq_ratio") or "null")
         q, qt = self.px.get("QQQ", (None, None))
-        now = self.clock()
-        if px:
-            self.ndx = (px, now)
-        if not px or not q or qt is None or abs((now - qt).total_seconds()) > 60:
+        if not got or not q or self.clock().timestamp() - got["t"] > 4 * 86400:
             return False
-        r = px / q
-        old = json.loads(self.db.get_meta("nq_pairs") or "[]")
-        if not 30 < r < 60 or (len(old) >= 5 and abs(r / median(old) - 1) > 0.01):
-            return False
-        old = (old + [r])[-30:]
-        self.db.set_meta("nq_pairs", json.dumps(old))
-        self._save_nq(median(old) * q, qt)
+        self.db.save_price("NQ", round(got["k"] * q, 2), "measured", qt, self.clock(), self.s.futures_contracts["NQ"])
         return True
 
-    def nq_carry(self, now) -> float:
-        """NQ / Nasdaq-100: financing minus dividends to the contract's expiry, times your own correction if you matched it to your chart.
-        4.15% a year is what NQH27's settlements showed against the index's closes (Dec 18 2026: 28,118.25 vs 27,826.76; Dec 21: 28,177.50 vs
-        27,897.92). It is not read from the option quotes: the free ones are altered, and 1% a year of error is about 65 NQ points."""
-        import math
-        from .services.analytics import year_fraction
-        from .services.mapping import contract_expiry
-        exp = contract_expiry(self.s.futures_contracts["NQ"], now.date())
-        return math.exp(NQ_CARRY * year_fraction(exp, now)) * float(self.db.get_meta("nq_fix") or 1)
-
     def live(self) -> str:
-        """Both prices for the strip at the top: the index itself and NQ futures, and which one the levels use."""
-        now = self.clock()
-        return json.dumps({"index": round(self.ndx[0], 2), "nq": round(self.ndx[0] * self.nq_carry(now), 2), "units": self.units(),
-                           "age": round((now - self.ndx[1]).total_seconds())} if self.ndx else {"units": self.units()})
-
-    def units(self) -> str:
-        return "index" if self.db.get_meta("nq_units") == "index" else "nq"
-
-    def use_units(self, which: str) -> None:
-        """Levels in NQ futures prices or in Nasdaq-100 index prices. The stored QQQ relationship is rewritten at once."""
-        from statistics import median
-        self.db.set_meta("nq_units", "index" if which == "index" else "nq")
-        old, (q, t) = json.loads(self.db.get_meta("nq_pairs") or "[]"), self.px.get("QQQ", (None, None))
-        if old and q:
-            self._save_nq(median(old) * q, t)
-
-    def _save_nq(self, index_price, ts):
-        now = self.clock()
-        k = 1.0 if self.units() == "index" else self.nq_carry(now)
-        self.db.save_price("NQ", round(index_price * k, 2), "automatic", ts, now, self.s.futures_contracts["NQ"])
-
-    def match_nq(self, typed: float) -> None:
-        """You typed the price on your chart: keep the small difference from the automatic price as a correction."""
-        from statistics import median
-        old, (q, _t) = json.loads(self.db.get_meta("nq_pairs") or "[]"), self.px.get("QQQ", (None, None))
-        if not old or not q or self.units() == "index":
-            return
-        fix = float(self.db.get_meta("nq_fix") or 1) * typed / (median(old) * q * self.nq_carry(self.clock()))
-        if 0.97 < fix < 1.03:
-            self.db.set_meta("nq_fix", repr(fix))
+        """The strip at the top: NQ's last real quote and when it traded."""
+        x = json.loads(self.db.get_meta("nq_quote") or "null")
+        return json.dumps({"nq": x["price"], "t": x["t"], "age": round(self.clock().timestamp() - x["t"])} if x else {})
 
     def due(self) -> str:
         now = self.clock()
@@ -153,10 +247,6 @@ class PhoneEngine:
             elif m["type"] == "http.response.body":
                 out["body"] += m.get("body", b"")
         await self.app(scope, receive, send)
-        if method == "POST" and path == "/api/futures-price" and out["status"] == 200:
-            j = json.loads(body)
-            if str(j.get("root", "")).upper() == "NQ":
-                self.match_nq(float(j["price"]))
         ct = next((v.decode() for k, v in out["headers"] if k == b"content-type"), "application/json")
         return out["status"], ct, out["body"].decode("utf-8", "replace")
 

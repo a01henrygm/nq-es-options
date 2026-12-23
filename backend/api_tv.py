@@ -26,7 +26,7 @@ from .services import analytics as an
 from .services import behavior as bh
 from .services import flows as fl
 from .services import quant as qt
-from .services import strat_qs
+from .services import garch, strat_qs
 from .services import tv_levels as tv
 from .services.level_kinds import CAT, help_for
 from .services.tv_pine import ALL_LV_OFFSET, COMBO_ACT, COMBO_TICKERS, build_script, combo_sec_all, combo_sec_kl
@@ -790,8 +790,10 @@ def register(app, h, q, tab_parts):
         if gf["found"] and gf.get("flip"):
             add("FL", gf["flip"], None, None, "GAMMA FLIP", "Where total dealer gamma flips sign. Above: range-type trade. Below: trend-type trade.", 0, "gamma_flip")
         # expected move: the 9:30 open +/- 1, 2, 3 SD of the day (spot before the open); no straddle
-        sig = c.get("sig_open")
+        # GARCH: one SD forecast from past sessions, fixed for the day; the options' own move is the fallback
         anchor = c.get("open") or spot
+        gv = garch.today(h.db, u, to_et(data_t).date())
+        sig = anchor * gv["sigma"] if gv else c.get("sig_open")
         if not sig:
             mt = an.moves_table(snap.contracts, spot, now, 1)
             sig = (mt[0].get("sd1") if mt else None)
@@ -801,9 +803,9 @@ def register(app, h, q, tab_parts):
             for k in (1, 2, 3):
                 for sg in (1, -1):
                     add("EM", anchor + sg * k * sig, None, None, f"EM {'+' if sg > 0 else '-'}{k} SD",
-                        f"Expected move: {src} {'+' if sg > 0 else '-'} {k} x {sig:,.1f} (1 SD of the day). About {['68', '95', '99.7'][k - 1]}% of days stay inside.",
+                        f"{'GARCH expected move, fixed for the day' if gv else 'Expected move'}: {src} {'+' if sg > 0 else '-'} {k} x {sig:,.1f} (1 SD of the day). About {['68', '95', '99.7'][k - 1]}% of days stay inside.",
                         sg * k, "expected_move")
-            info.append(("1 SD of the day", f"{sig:,.1f} index pts from the {src}"))
+            info.append(("1 SD of the day" + (" (GARCH, fixed)" if gv else ""), f"{sig:,.1f} index pts from the {src}"))
         # 1.44.0: projected HOD / LOD (50 / 80 / 95% of random-walk paths from here, with the move left in the day)
         try:
             hl = qt.hodlod(c.get("open"), c.get("hi"), c.get("lo"), spot, c.get("sig_open"), c.get("sig_rem"))
@@ -940,6 +942,7 @@ def register(app, h, q, tab_parts):
                     z["start"] = min(hit)
         except Exception:
             log.exception("pro: start times failed")
+        pro.slim(out, spot)
         return out, info, snap, now, data_t
 
     @app.post("/api/tv/pro/levels")

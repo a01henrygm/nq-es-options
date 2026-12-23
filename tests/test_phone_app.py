@@ -2,7 +2,7 @@
 import asyncio
 import json
 import math
-from datetime import date, timedelta
+from datetime import date, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -113,32 +113,33 @@ def test_published_files_hold_no_keys_and_requests_go_only_to_alpaca():
     assert "PKTEST" not in shim + work and 'type="password"' in shim
     assert work.count("APCA-API-SECRET-KEY") == 1 and "eng.plan(u)" in work
     assert not (ROOT / "render.yaml").exists()
-    assert set(__import__("re").findall(r"https://([^/\"]+)", work)) == {"api.hyperliquid.xyz"}
-    assert "APCA" not in work[work.index("const index"):work.index("const spot")]                 # the public price never sees the keys
+    assert set(__import__("re").findall(r"https://([^/\"]+)", work)) == {"proxy.cors.dev"}
+    assert "APCA" not in work[work.index("const nq ="):work.index("const spot")]                 # the public price never sees the keys
 
 
-def index_text(px):
-    return json.dumps([{"universe": [{"name": "xyz:TSLA"}, {"name": "xyz:XYZ100"}]}, [{"oraclePx": "400"}, {"oraclePx": str(px)}]])
+def nq_text(px, back=0, n=30, symbol="NQ=F"):
+    """Yahoo-shaped minutes ending `back` minutes ago. TEST DATA ONLY."""
+    end = int(NOW.timestamp()) // 60 - back
+    ts = [(end - i) * 60 for i in range(n)][::-1]
+    q = {"open": [px] * n, "high": [px + 5] * n, "low": [px - 5] * n, "close": [px] * n}
+    return json.dumps({"chart": {"result": [{"meta": {"symbol": symbol, "regularMarketPrice": px, "regularMarketTime": ts[-1]}, "timestamp": ts, "indicators": {"quote": [q]}}]}})
 
 
-def test_nq_is_found_without_typing_it(eng):
+def test_nq_is_the_traded_price_and_the_ratio_is_measured(eng):
     eng.set_prices(PRICE)
-    assert eng.set_index(index_text(24600.0)) is True                                             # 41 x QQQ
+    assert not eng.set_nq(nq_text(24900.0, back=10)) and eng.db.latest_price("NQ") is None               # no shared minute yet: nothing is guessed
+    assert json.loads(eng.live())["nq"] == 24900.0
+    assert eng.set_nq(nq_text(24900.0))
     eng.ingest("QQQ", [feed()[0]], [feed()[1]])
-    s, j = call(eng, "/api/analytics/levels?underlying=QQQ&key=5")
-    z, carry = j["zones"][0], eng.nq_carry(NOW)
-    assert j["mapping"]["available"] and 1.006 < carry < 1.009                                    # about 2 months to NQZ26
-    assert z["mapped"]["mapped"] == pytest.approx(z["value"] * 41 * carry, rel=1e-5)
+    z = call(eng, "/api/analytics/levels?underlying=QQQ&key=3")[1]["zones"][0]
+    assert z["mapped"]["mapped"] == pytest.approx(z["value"] * 41.5, rel=1e-4)
+    assert not eng.set_nq(nq_text(24900.0, symbol="AAPL"))
 
 
-def test_odd_or_stale_index_prices_are_ignored(eng):
-    eng.set_prices(PRICE)
-    for _ in range(6):
-        assert eng.set_index(index_text(24600.0))
-    assert not eng.set_index(index_text(25200.0)) and not eng.set_index(index_text(600.0))         # 2.4% off, wrong scale
-    assert eng.db.latest_price("NQ")["price"] == pytest.approx(24600 * eng.nq_carry(NOW), abs=.02)
-    eng.t[0] = NOW + timedelta(minutes=10)
-    assert not eng.set_index(index_text(24600.0))                                                 # QQQ's last trade is old: market closed
+def test_estimates_from_earlier_versions_are_thrown_away(tmp_path, eng):
+    eng.db.set_meta("nq_source", ""); eng.db.save_price("NQ", 28471.0, "automatic", NOW, NOW)
+    e = PhoneEngine(str(tmp_path), clock=lambda: NOW)
+    assert e.db.latest_price("NQ") is None
 
 
 def test_faster_gamma_flip_matches_the_plain_formula():
@@ -152,30 +153,50 @@ def test_faster_gamma_flip_matches_the_plain_formula():
         assert g["total_gex"] == pytest.approx(want, rel=1e-6, abs=1e-3)
 
 
-def test_nq_gap_matches_real_settlements(eng):
+def test_garch_levels_and_the_real_high_and_low_on_the_phone(eng):
+    import random
+    r = random.Random(1)
+    bars = [{"t": (NOW - timedelta(days=700 - i)).isoformat(), "o": 600.0, "c": 600 * math.exp(r.gauss(0, .01)), "h": 615.0, "l": 585.0} for i in range(699)]
+    assert "feed=sip" in eng.daily_url() and "end=2026-10-13" in eng.daily_url() and "30Min" in eng.half_url()
+    eng.set_daily([json.dumps({"bars": {"QQQ": bars, "SPY": bars}})])
+    assert eng.daily_url() == ""
+    p = json.loads(PRICE); p["QQQ"]["dailyBar"] = {"t": "2026-10-14T04:00:00Z", "o": 598.0, "h": 604.0, "l": 595.0}
+    eng.set_prices(json.dumps(p)); eng.set_nq(nq_text(24900.0)); eng.ingest("QQQ", [feed()[0]], [feed()[1]])
+    g = call(eng, "/api/analytics/expected-move?underlying=QQQ")[1]["garch"]
+    assert g["open"] == 598.0 and g["sd"] == pytest.approx(5.98, rel=.25) and g["root"] == "NQ" and g["levels"][2]["price"] == pytest.approx(598 + g["sd"])
+    h = call(eng, "/api/analytics/hodlod?underlying=QQQ")[1]["data"]["hodlod"]
+    assert h["high"] == 604.0 and h["low"] == 595.0 and h["open"] == 598.0                        # not just since the app was opened
+
+
+def minutes(day, base, lowest=None, start=0, n=240):
     from datetime import datetime
     from backend.timeutil import ET
-    eng.s.futures_contracts["NQ"] = "NQH27"
-    for d, ndx, nq in ((18, 27826.76, 28118.25), (21, 27897.92, 28177.50)):
-        assert ndx * eng.nq_carry(datetime(2026, 12, d, 16, 0, tzinfo=ET)) == pytest.approx(nq, abs=6)
+    t0 = datetime(day.year, day.month, day.day, 9, 30, tzinfo=ET)
+    out = []
+    for i in range(start, start + n):
+        p = base + math.sin(i / 9)
+        out.append({"t": (t0 + timedelta(minutes=i)).astimezone(timezone.utc).isoformat().replace("+00:00", "Z"), "o": p, "h": p + .2, "l": lowest if i == 31 and lowest else p - .2, "c": p + .1, "v": 100, "vw": p})
+    return out
 
 
-def test_matching_to_the_chart_sticks(eng):
-    eng.set_prices(PRICE); eng.set_index(index_text(24600.0))
-    auto = eng.db.latest_price("NQ")["price"]
-    assert call(eng, "/api/futures-price", "POST", {"root": "NQ", "price": auto + 30})[0] == 200
-    eng.set_index(index_text(24600.0))                                                            # the next automatic refresh
-    assert eng.db.latest_price("NQ")["price"] == pytest.approx(auto + 30, abs=.05)
-
-
-def test_live_prices_and_choosing_the_index(eng):
-    eng.set_prices(PRICE); eng.set_index(index_text(24600.0))
-    p = json.loads(eng.live())
-    assert p["index"] == 24600.0 and p["nq"] == pytest.approx(24600 * eng.nq_carry(NOW), abs=.01) and p["units"] == "nq"
-    eng.ingest("QQQ", [feed()[0]], [feed()[1]])
-    eng.use_units("index")
-    z = call(eng, "/api/analytics/levels?underlying=QQQ&key=5")[1]["zones"][0]
-    assert z["mapped"]["mapped"] == pytest.approx(z["value"] * 41, rel=1e-6)                      # plain index prices, no futures gap
-    eng.t[0] = NOW + timedelta(minutes=10)                                                        # QQQ has no fresh trade: the index still updates
-    eng.set_index(index_text(24700.0))
-    assert json.loads(eng.live())["index"] == 24700.0
+def test_a_whole_session_is_there_when_the_app_is_opened_late(eng):
+    from backend.timeutil import ET, to_et, parse_ts
+    from datetime import datetime
+    eng.clock = eng.provider.clock = eng.col.clock = lambda: NOW
+    eng.set_prices(PRICE); eng.set_nq(nq_text(24900.0)); eng.ingest("QQQ", [feed()[0]], [feed()[1]])
+    url = eng.bars_url()
+    assert "timeframe=1Min" in url and "feed=sip" in url
+    n = int((NOW - datetime(2026, 10, 14, 9, 30, tzinfo=ET)).total_seconds() // 60) - 16
+    b = minutes(NOW.date(), 600, 590.0, n=min(n, 390))
+    eng.set_bars([json.dumps({"bars": {"QQQ": b, "SPY": b}})])
+    eng.bars_at = None; eng.set_bars([json.dumps({"bars": {"QQQ": b, "SPY": b}})])                 # again: nothing doubled
+    rows = eng.db.price_history("QQQ", 20000)
+    ts = [parse_ts(r["source_ts"]) for r in rows]
+    assert ts == sorted(ts) and rows[-1]["source"] == "alpaca" and sum(r["price"] == 590.0 for r in rows) == 1
+    j = call(eng, "/api/analytics/playbook?underlying=QQQ&tf=5")[1]
+    low = min(j["candles"], key=lambda k: k["l"])
+    assert low["l"] == pytest.approx(590 * eng.db.latest_price("NQ")["price"] / 600, abs=.05)
+    assert to_et(parse_ts(low["t"])).strftime("%H:%M") == "10:00"                                    # the real time, not when the app was opened
+    reach = j["sigma_remaining"]
+    for k in j["scenarios"].values():
+        assert all(abs(p["c"] - j["spot"]) < reach * 1.15 for p in k["path"])

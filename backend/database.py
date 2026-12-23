@@ -113,6 +113,18 @@ class Database:
             c.execute("INSERT INTO prices(symbol,contract,price,source,source_ts,retrieved_at,manual) VALUES(?,?,?,?,?,?,?)",
                       (symbol, contract, price, source, iso(source_ts), iso(retrieved_at), int(manual)))
 
+    def fill_prices(self, symbol, points, source, now, inside):
+        """Put exchange bars into the price history: [(time, price)], oldest first. Stored rows that `inside(time)` says the bars cover are
+        replaced; the others stay. Rows are read back in id order, so everything from the first bar on is written again in time order."""
+        with self.conn() as c:
+            rows = [dict(r) for r in c.execute("SELECT * FROM prices WHERE symbol=?", (symbol,))]
+            when = lambda r: parse_ts(r["source_ts"] or r["retrieved_at"])
+            late = [r for r in rows if when(r) and when(r) >= points[0][0]]
+            c.executemany("DELETE FROM prices WHERE id=?", [(r["id"],) for r in late])
+            out = [(when(r), (symbol, r["contract"], r["price"], r["source"], r["source_ts"], r["retrieved_at"], r["manual"])) for r in late if not inside(when(r))]
+            out += [(t, (symbol, None, p, source, iso(t), iso(now), 0)) for t, p in points]
+            c.executemany("INSERT INTO prices(symbol,contract,price,source,source_ts,retrieved_at,manual) VALUES(?,?,?,?,?,?,?)", [x for _, x in sorted(out, key=lambda x: x[0])])
+
     def latest_price(self, symbol):
         with self.conn() as c:
             r = c.execute("SELECT * FROM prices WHERE symbol=? ORDER BY id DESC LIMIT 1", (symbol,)).fetchone()

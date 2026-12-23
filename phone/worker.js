@@ -47,21 +47,25 @@ async function pages(url) {
   } while (tok && out.length < 40);
   return out;
 }
-// QQQ's price and the Nasdaq-100 at the same moment. The second is public and gets no keys; if it fails the last NQ relationship is kept.
-const index = () => fetch("https://api.hyperliquid.xyz/info", { method: "POST", headers: { "Content-Type": "application/json" }, body: '{"type":"metaAndAssetCtxs","dex":"xyz"}', signal: AbortSignal.timeout(10000) })
-  .then(r => r.ok ? r.text() : null).catch(() => null);
-const spot = async () => {
-  const [t, x] = await Promise.all([get(eng.spot_url()), index()]);
-  await lock(() => eng.set_prices(t));
-  if (x) await lock(() => { try { eng.set_index(x); } catch (e) { /* an unexpected answer never stops the options data */ } });
+// NQ futures as traded: Yahoo's chart of NQ=F, about ten minutes late. Yahoo does not answer web apps directly, so a free public relay passes it on.
+// It gets no keys. If it does not answer, the last real quote stays, with its time.
+let nqAt = 0;
+const nq = async () => {
+  if (Date.now() - nqAt < 55000) return; nqAt = Date.now();
+  for (const host of ["query1", "query2"]) try {
+    const r = await fetch("https://proxy.cors.dev/https://" + host + ".finance.yahoo.com/v8/finance/chart/NQ%3DF?range=1d&interval=1m", { signal: AbortSignal.timeout(15000) });
+    if (!r.ok) continue;
+    const t = await r.text(); await lock(() => eng.set_nq(t)); return;
+  } catch (e) { /* the other host, then the next minute */ }
 };
+const spot = async () => { const t = await get(eng.spot_url()); await lock(() => eng.set_prices(t)); await nq(); };
 
-// the strip at the top: both prices every 15 seconds while the app is open
+// the strip at the top
 const live = async () => { if (eng) say("live", { px: JSON.parse(await lock(() => eng.live())) }); };
 let ticking = false;
 async function tick() {
   if (ticking || !keys || !visible) return; ticking = true;
-  try { const x = await index(); if (x) await lock(() => { try { eng.set_index(x); } catch (e) { /* next time */ } }); await live(); } catch (e) { /* next time */ } finally { ticking = false; }
+  try { await nq(); await live(); } catch (e) { /* next time */ } finally { ticking = false; }
 }
 async function refresh(force) {
   if (!keys) return;
@@ -69,6 +73,10 @@ async function refresh(force) {
   if (!due.length) return;
   let changed = false, err = null;
   try { await spot(); } catch (e) { err = e; }
+  const give = async (url, fn) => { const b = await pages(url); await lock(() => { const a = py.toPy(b); try { eng[fn](a); } finally { a.destroy(); } }); changed = true; };
+  if (!err) try { const d = await lock(() => eng.daily_url()); if (d) { await give(await lock(() => eng.half_url()), "set_half"); await give(d, "set_daily"); } } catch (e) { /* the options' own expected move is used until it works */ }
+  const bars = async () => { if (!err) try { const d = await lock(() => eng.bars_url()); if (d) { await give(d, "set_bars"); say("data", {}); } } catch (e) { /* the chart shows what was stored while open until it works */ } };
+  await bars();
   for (const u of due) {
     try {
       if (err) throw err;
@@ -86,6 +94,7 @@ async function refresh(force) {
       if ([401, 403].includes(e.status)) break;
     }
   }
+  await bars();                                                        // once more on the first load, now that SPX has a price
   say("idle");
   if (changed) await lock(save);
 }
@@ -96,15 +105,14 @@ async function loop() {
 async function request({ id, method, url, body }) {
   try {
     await ready;
-    if (method === "POST" && url.startsWith("/api/futures-price") && keys) await get(eng.spot_url()).then(t => lock(() => eng.set_prices(t))).catch(() => null);   // pair a typed price with QQQ right now
+    if (method === "POST" && url.startsWith("/api/futures-price") && keys) await spot().catch(() => null);   // pair a typed price with QQQ right now
     const [status, type, text] = await lock(async () => { const t = await eng.request(method, url, body || ""); const v = t.toJs(); t.destroy(); return v; });
     say("reply", { id, status, ctype: type, text });
-    if (method !== "GET") await lock(save);
+    if (method !== "GET") { await live(); await lock(save); }
   } catch (e) { say("reply", { id, status: 500, ctype: "application/json", text: JSON.stringify({ detail: String(e.message || e).slice(-300) }) }); }
 }
 onmessage = async ({ data: m }) => {
   if (m.type === "keys") { keys = m.keys; await ready; tick(); setInterval(tick, 15000); refresh(true).catch(() => null).then(loop); }
-  else if (m.type === "units") { await ready; await lock(() => eng.use_units(m.to)); await lock(save); await live(); say("data", {}); }
   else if (m.type === "visible") { visible = m.on; if (m.on) tick(); }
   else if (m.type === "request") request(m);
 };

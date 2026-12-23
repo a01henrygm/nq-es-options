@@ -221,7 +221,7 @@ Object.assign(R, {
       <div id="rp_now" class="msg" style="min-height:1.6em"></div>
       <div id="rp1" class="chart"></div><div id="rp2" class="chart"></div>
       <h3>What changed during the day</h3><div class="scroll" style="max-height:320px"><table id="rp_events"><tr><th>Time (ET)</th><th>What happened</th></tr>
-      ${j.events.map(e => `<tr data-go="${e.i}" style="cursor:pointer"><td>${esc(etx(e.t).slice(11, 16))}</td><td>${esc(e.text)}</td></tr>`).join("") || "<tr><td colspan=2 class='dim'>No wall moves, flip crossings or touches were recorded.</td></tr>"}</table></div>
+      ${j.events.map(e => `<tr data-go="${e.i}" style="cursor:pointer"><td>${esc(hm12(etx(e.t)))}</td><td>${esc(e.text)}</td></tr>`).join("") || "<tr><td colspan=2 class='dim'>No wall moves, flip crossings or touches were recorded.</td></tr>"}</table></div>
       <p class="dim">${esc(j.note)} Click a row to jump there. Arrow keys step one snapshot.</p></div>`;
     hook();
     const pts = j.price, X = pts.map(p => etx(p.t)), Y = pts.map(p => p.price), strikes = j.strikes;
@@ -230,7 +230,7 @@ Object.assign(R, {
       S.rpI = Math.max(0, Math.min(F.length - 1, i)); if (user) S.touch = Date.now();
       S.rpFollow = live && S.rpI === F.length - 1;
       const f = F[S.rpI], tx = etx(f.t);
-      $("rp_slider").value = S.rpI; $("rp_time").textContent = tx.slice(11, 16) + " ET  (" + (S.rpI + 1) + " / " + F.length + ")";
+      $("rp_slider").value = S.rpI; $("rp_time").textContent = hm12(tx) + " ET  (" + (S.rpI + 1) + " / " + F.length + ")";
       const g = f.gamma_at_spot;
       $("rp_cards").innerHTML = card("Price", fmt(f.price, 2) + fx(f.price)) + card("Gamma flip", fmt(f.gamma_flip, 0) + fx(f.gamma_flip), f.price && f.gamma_flip ? `price ${f.price > f.gamma_flip ? "above" : "below"}` : "")
         + card("Call wall", fmt(f.call_wall, 0) + fx(f.call_wall), f.price && f.call_wall ? `${signed(f.call_wall - f.price, 0)} pts` : "") + card("Put wall", fmt(f.put_wall, 0) + fx(f.put_wall), f.price && f.put_wall ? `${signed(f.put_wall - f.price, 0)} pts` : "")
@@ -250,7 +250,7 @@ Object.assign(R, {
       const P = f.profile, K = P.map(r => r[0]);
       const vl = (v, col, dash) => v == null ? [] : [vline(v, col, dash)];
       plot("rp2", [{ type: "bar", x: K, y: P.map(r => r[1]), name: "Net GEX", marker: { color: P.map(r => r[1] >= 0 ? "#3fb6ff" : "#7b3fe4") }, hovertemplate: "%{x}: %{y:.3s}<extra></extra>" }],
-        LAY(`${S.rpScope === "0dte" ? "0DTE" : "All-expiry"} net GEX by strike at ${tx.slice(11, 16)} ET (white = price, yellow = flip)`,
+        LAY(`${S.rpScope === "0dte" ? "0DTE" : "All-expiry"} net GEX by strike at ${hm12(tx)} ET (white = price, yellow = flip)`,
           { xaxis: { title: "Strike", range: strikes.length ? [strikes[0], strikes[strikes.length - 1]] : undefined, gridcolor: "#1E2840" }, yaxis: { gridcolor: "#1E2840" },
             shapes: vl(f.price, "#fff", "solid").concat(vl(f.gamma_flip, "#ffd166", "dash")), showlegend: false }));
     };

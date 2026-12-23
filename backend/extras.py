@@ -139,6 +139,21 @@ class Extras:
             self._mark("members", True)
         except Exception as e:
             self._mark("members", False, str(e))
+        self.refresh_daily()
+
+    def refresh_daily(self):
+        """Past QQQ and SPY sessions for the GARCH levels (once a day, with the member list)."""
+        from .services import garch
+        today = to_et(self.clock()).date()
+        for s in ("QQQ", "SPY"):
+            try:
+                j = self._fetch(f"{NASDAQ}/quote/{s}/historical", NASDAQ_UA, params={"assetclass": "etf", "fromdate": (today - timedelta(days=1150)).isoformat(),
+                                                                                    "todate": today.isoformat(), "limit": "2000"})
+                n = lambda v: float(str(v).replace("$", "").replace(",", ""))
+                rows = (((j.get("data") or {}).get("tradesTable") or {}).get("rows")) or []
+                garch.save_daily(self.db, s, [(datetime.strptime(r["date"], "%m/%d/%Y").date().isoformat(), n(r["open"]), n(r["close"]), n(r["high"]), n(r["low"])) for r in rows])
+            except Exception as e:
+                log.warning("daily history %s: %s", s, e)
 
     def names(self):
         return [s for s, _ in sorted(self.weights.items(), key=lambda kv: -kv[1]["weight"])][: self.s.earnings_names]
