@@ -1111,7 +1111,7 @@ async function alertTick() {
       alerted[key] = Date.now();
       const mp = l.mapped && l.mapped.mapped != null ? ` (about ${fmt(l.mapped.mapped, 1)} in ${j.mapping.futures_root})` : "", dist = l.value - spot;
       const msg = `${l.label} ${fmt(l.value, 2)}${mp} is ${fmt(Math.abs(dist), 1)} points ${dist > 0 ? "above" : "below"} price ${fmt(spot, 2)}.`;
-      toast(`<b>Level alert</b><br>${esc(msg)}<br><span class="dim">Data is delayed; check the live chart.</span>`);
+      toast(`<b>Level alert</b><br>${esc(msg)}<br><span class="dim">Check the live chart.</span>`);
       if (AL.sound) beep();
       if (AL.notify && "Notification" in window && Notification.permission === "granted") new Notification("Level alert", { body: msg });
     }

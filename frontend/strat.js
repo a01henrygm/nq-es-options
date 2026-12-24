@@ -97,7 +97,7 @@ R.stratqs = async function () {
         </table>
         <p class="hint">Optional: type the two "already in" numbers into the strategy's <i>High already in %</i> and <i>Low %</i> settings; S2 then only fades a side at 60%+. They change through the day.</p>
         ${stackRows ? `<h3 style="margin:10px 0 4px">Stack zones near price (S3)</h3><table><tr><th>Zone</th><th>What the strategy does</th></tr>${stackRows}</table>` : `<p class="hint">No stack zones right now, so S3 has nothing to trade.</p>`}
-        <p class="hint">Data as of ${esc(asOf)} (about 15 min delayed). The strategy waits the same 15 minutes before it uses a new level.</p></div>
+        <p class="hint">Data as of ${esc(asOf)}. The strategy waits the same 15 minutes before it uses a new level.</p></div>
 
       <div class="panel"><h2>Copy into the strategy</h2>
         <div class="actions"><button class="go big" data-sq="gex">1. Copy GEX levels</button>${stale("gex") ? `<span class="badge stale">changed since your last copy</span>` : ""}</div>
@@ -124,7 +124,7 @@ R.stratqs = async function () {
     <div class="panel"><h2>The rules</h2>
       <div class="scroll"><table><tr><th>Setup</th><th>When</th><th>Entry</th><th>Target</th><th>Stop</th><th>Why it works</th></tr>
       ${SQ_RULES.map(r => `<tr><td><b>${esc(r[0])}</b></td><td>${esc(r[1])}</td><td>${esc(r[2])}</td><td>${esc(r[3])}</td><td>${esc(r[4])}</td><td class="dim">${esc(r[5])}</td></tr>`).join("")}</table></div>
-      <p class="hint">The regime only switches after price holds 15 minutes on the other side of the flip, and a switch closes the open trade. At most 4 trades a day, entries 9:30 to 3:50 pm ET, flat by 3:55 pm. Every number here is a setting in the strategy. Delayed options data: context, not a promise.</p></div>`;
+      <p class="hint">The regime only switches after price holds 15 minutes on the other side of the flip, and a switch closes the open trade. At most 4 trades a day, entries 9:30 to 3:50 pm ET, flat by 3:55 pm. Every number here is a setting in the strategy. Options data: context, not a promise.</p></div>`;
 
   const v = $("view");
   v.querySelectorAll("[data-sq]").forEach(b => b.onclick = () => sqCopy(b.dataset.sq, b));

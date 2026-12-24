@@ -18,19 +18,21 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 UA = {"User-Agent": "Q DATA a01henrygm@users.noreply.github.com", "Accept": "application/json"}
 BROWSER = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36",
            "Accept": "application/json, text/plain, */*", "Accept-Language": "en-US,en;q=0.9", "Origin": "https://www.nasdaq.com", "Referer": "https://www.nasdaq.com/"}
-START = {"AAPL": ("Apple", .0749), "NVDA": ("Nvidia", .0515), "MSFT": ("Microsoft", .0513), "GOOGL": ("Alphabet", .0497), "AMZN": ("Amazon", .0439), "AVGO": ("Broadcom", .0431),
-         "MU": ("Micron", .0366), "AMD": ("AMD", .0364), "META": ("Meta", .036), "TSLA": ("Tesla", .0349)}          # fund holdings, 2026-12-21
+START = {"AAPL": ("Apple", .0749, 320193), "NVDA": ("Nvidia", .0515, 1045810), "MSFT": ("Microsoft", .0513, 789019), "GOOGL": ("Alphabet", .0497, 1652044),
+         "AMZN": ("Amazon", .0439, 1018724), "AVGO": ("Broadcom", .0431, 1730168), "MU": ("Micron", .0366, 723125), "AMD": ("AMD", .0364, 2488), "META": ("Meta", .036, 1326801),
+         "TSLA": ("Tesla", .0349, 1318605)}                       # weight: fund holdings of 2026-12-21; last: the company's SEC number
 SALES = ("RevenueFromContractWithCustomerExcludingAssessedTax", "Revenues", "RevenueFromContractWithCustomerIncludingAssessedTax", "SalesRevenueNet")
 PROFIT = (("OperatingIncomeLoss", "Operating profit"), ("NetIncomeLoss", "Net profit"))
 
 
 def fetch(url, headers=UA):
-    for i in range(3):
+    tries = 1 if headers is BROWSER else 3
+    for i in range(tries):
         try:
-            with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=40) as r:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=25) as r:
                 return json.loads(r.read())
         except Exception:
-            if i == 2:
+            if i == tries - 1:
                 raise
             time.sleep(2 * (i + 1))
 
@@ -105,13 +107,18 @@ def members(get, prev):
         print("Nasdaq did not answer:", str(e)[:120])
         if prev and prev.get("rows"):
             return {r["ticker"]: [r["name"], r["weight"] / 100] for r in prev["rows"]}, prev["weights_at"], prev.get("weights_from", "")
-        return {s: list(x) for s, x in START.items()}, "2026-12-21T21:00:00+00:00", "QQQ holdings"
+        return {s: [x[0], x[1]] for s, x in START.items()}, "2026-12-21T21:00:00+00:00", "QQQ holdings"
 
 
 def build(path, prev=None, get=fetch, now=None):
     now = now or datetime.now(timezone.utc)
     who, at, src = members(get, prev)
-    cik = {r["ticker"]: r["cik_str"] for r in get("https://www.sec.gov/files/company_tickers.json").values()}
+    cik = {s: x[2] for s, x in START.items()}
+    if set(who) - set(cik):                                                # only needed when a new name is in the list
+        try:
+            cik = {r["ticker"]: r["cik_str"] for r in get("https://www.sec.gov/files/company_tickers.json").values()}
+        except Exception as e:
+            print("SEC's ticker list did not answer:", str(e)[:100])
     rows = []
     for s, (name, w) in sorted(who.items(), key=lambda kv: -kv[1][1])[:10]:
         try:
