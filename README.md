@@ -33,6 +33,10 @@ Symbols differ by source: Cboe uses `_NDX` and `_SPX`; Massive uses `QQQ` and `S
 index options). Set them with `CBOE_UNDERLYINGS` and `MASSIVE_UNDERLYINGS` in `.env`. Futures prices and the basis you type
 on the Levels tab are shared by both sources.
 
+## New in 1.48.0
+
+- **Daily report** tab: the Day sheet as one PDF. The iPhone opens the share sheet (Save to Files); the computer saves it in Downloads.
+
 ## New in 1.47.0
 
 - **Company reports by themselves.** `phone/companies_job.py` reads QQQ's ten biggest companies from their SEC filings twice every weekday (GitHub, `phone.yml`)

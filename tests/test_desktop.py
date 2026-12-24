@@ -272,3 +272,11 @@ def test_save_goes_to_the_chosen_folder(tmp_path, monkeypatch):
     monkeypatch.setenv("QDATA_SAVE_DIR", str(tmp_path))
     assert downloads_folder() == tmp_path
     assert save_download("qdata_all_tabs_NDX.pine", "x").parent == tmp_path
+
+
+def test_a_pdf_is_saved_byte_for_byte(tmp_path):
+    from desktop.app import SaveFileIn, save_download
+    data = b"%PDF-1.4\n\r\n\xff\x00\xe2"
+    p = save_download("NQ daily report 2026-12-24.pdf", data, tmp_path)
+    assert p.name == "NQ daily report 2026-12-24.pdf" and p.read_bytes() == data
+    assert SaveFileIn(name="a", text="b").b64 is False and "b64decode(f.text) if f.b64" in (Path(__file__).resolve().parents[1] / "desktop" / "app.py").read_text()

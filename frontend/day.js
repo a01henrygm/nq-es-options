@@ -92,15 +92,15 @@ function dyMap(j) {
   g += `<circle cx="188" cy="${py}" r="6" fill="#fff"/>` + dyL(196, py, 240, now, "#777", 1, "3 3") + dyT(244, now + 5, "Now " + dyP(j.spot), { s: 13 });
   return dySvg(W, H, g, "Map of the levels to watch");
 }
-// each level twice: what a hold looks like, and what a break looks like
-function dyLevel(x, up, unit, next, back) {
-  const pic = brk => { const ly = 46, d = up ? 1 : -1, Y = a => ly + d * a;
+const dyPic = (up, brk) => { const ly = 46, d = up ? 1 : -1, Y = a => ly + d * a;
     const p = brk ? [[6, Y(30)], [18, Y(20)], [30, Y(25)], [42, Y(10)], [54, Y(-9)], [66, Y(-4)], [78, Y(-20)], [90, Y(-32)]] : [[6, Y(30)], [18, Y(18)], [30, Y(22)], [42, Y(3)], [54, Y(8)], [66, Y(20)], [78, Y(15)], [90, Y(33)]];
     return dySvg(100, 92, dyL(0, ly, 100, ly, DYA, 2) + dyCandles(p, 7), brk ? "Break" : "Hold"); };
+// each level twice: what a hold looks like, and what a break looks like
+function dyLevel(x, up, unit, next, back) {
   const go = (v, f) => v == null ? f : dyP(v), lean = { HOLD: "Should hold", BREAK: "Should break", CHOP: "Could go either way" }[x.call];
   return `<div class="dy-lv${x.main ? " main" : ""}"><div class="dy-lvh"><b>${dyP(x.price)}</b><span>${esc(x.names.slice(0, 2).join(" + "))}</span><em>${lean}</em></div>${dyAt(x.traded ? "Traded" : "Options", x.at)}
-    <div class="dy-two"><figure class="${x.call === "HOLD" ? "on" : ""}">${pic(false)}<figcaption>Holds: <b>${up ? "short" : "long"}</b> to ${go(back, "the middle")}</figcaption></figure>
-    <figure class="${x.call === "BREAK" ? "on" : ""}">${pic(true)}<figcaption>Breaks: <b>${up ? "long" : "short"}</b> to ${go(next, "open air")}</figcaption></figure></div></div>`;
+    <div class="dy-two"><figure class="${x.call === "HOLD" ? "on" : ""}">${dyPic(up, false)}<figcaption>Holds: <b>${up ? "short" : "long"}</b> to ${go(back, "the middle")}</figcaption></figure>
+    <figure class="${x.call === "BREAK" ? "on" : ""}">${dyPic(up, true)}<figcaption>Breaks: <b>${up ? "long" : "short"}</b> to ${go(next, "open air")}</figcaption></figure></div></div>`;
 }
 
 // Regime: trend down the side, wildness along the bottom, today's box lit
@@ -126,13 +126,14 @@ function dyCompanies(c) {
   return `<div class="dy-ch"><span>Share of QQQ</span><span>Sales growth</span><span>Profit</span></div>` + dySvg(W, c.rows.length * rh + 8, g, "Sales growth and profit direction of the ten biggest companies in QQQ");
 }
 
+const DYTYPE = { range: "Range day: fade the edges", trend: "Trend day: trade the breaks", either: "Range or trend: wait for the first break" };
 const dyAt = (label, t) => t ? `<time datetime="${esc(t)}">${label ? esc(label) + " " : ""}${stamp(t)}</time>` : "";
 
 Object.assign(R, {
   async day() {
     const j = await api("/analytics/day-sheet", { underlying: S.u, convention: $("conv").value }), c = j.call, s = j.setup, u = j.unit;
     const d = new Date(j.day + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" });
-    const type = { range: "Range day: fade the edges", trend: "Trend day: trade the breaks", either: "Range or trend: wait for the first break" }[c.type];
+    const type = DYTYPE[c.type];
     const st = { above: ["Price is above the bull line", DYG], below: ["Price is below the bear line", DYR], back: ["Broke a line, now back inside", DYN], between: ["No break yet", DYN] }[j.status];
     const past = [[c.bull, "above", DYG], [c.bear, "below", DYR]].filter(([x]) => x && x.past).map(([x, w, col]) => `<div><b>${Math.round(x.past.held * 100)}%</b><span>closed ${w} it, of ${x.past.n} past days that got this far</span></div>`).join("");
     const a = c.watch.above, b = c.watch.below, px = x => x ? x.price : null, r80 = j.range && j.range.rows[0], rec = j.record, rg = j.regime, co = j.companies, T = j.times;

@@ -6,6 +6,7 @@ Closing the window only hides it (data collection keeps running). Quit from the 
 Run with --smoke-test to start everything, check the dashboard answers, and quit (exit code 0 = OK); the Mac build uses it.
 """
 from __future__ import annotations
+import base64
 import logging
 import os
 import sys
@@ -33,6 +34,7 @@ class WindowStateIn(BaseModel):
 class SaveFileIn(BaseModel):
     name: str            # file name the page asked for, e.g. qdata_stack_map_NDX.pine
     text: str
+    b64: bool = False    # text is a file in base64 (the Daily report's PDF)
 
 
 def downloads_folder() -> Path:
@@ -43,7 +45,7 @@ def downloads_folder() -> Path:
     return d if d.is_dir() else Path.home()
 
 
-def save_download(name: str, text: str, folder: Path | None = None) -> Path:
+def save_download(name: str, text: str | bytes, folder: Path | None = None) -> Path:
     """Saves a file the page made (an indicator, a CSV) into Downloads. The app window cannot do browser-style downloads, so the page
     sends the text here. A safe file name is kept; an existing file of the same name is not overwritten (name (2).pine, ...)."""
     folder = folder or downloads_folder()
@@ -53,7 +55,10 @@ def save_download(name: str, text: str, folder: Path | None = None) -> Path:
     while p.exists():
         p = folder / f"{stem} ({n}){ext}"
         n += 1
-    p.write_text(text, encoding="utf-8", newline="\n")
+    if isinstance(text, bytes):
+        p.write_bytes(text)
+    else:
+        p.write_text(text, encoding="utf-8", newline="\n")
     return p
 
 
@@ -391,8 +396,8 @@ def main(argv=None):
         if len(f.text) > 20_000_000:
             return {"ok": False, "reason": "File too large."}
         try:
-            p = save_download(f.name, f.text)
-        except OSError as e:
+            p = save_download(f.name, base64.b64decode(f.text) if f.b64 else f.text)
+        except (OSError, ValueError) as e:
             return {"ok": False, "reason": str(e)}
         reveal(p)
         return {"ok": True, "path": str(p), "folder": str(p.parent), "name": p.name}
