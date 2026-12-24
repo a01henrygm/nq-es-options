@@ -98,7 +98,7 @@ def test_page_data():
     r = g()
     assert r.status_code == 200, r.text
     j = r.json()
-    assert j["live"] and j["open_is_real"] and j["day"] == "2026-10-14" and j["range"] is None and len(j["call"]["votes"]) == 4
+    assert j["live"] and j["open_is_real"] and j["day"] == "2026-10-14" and j["range"] is None and len(j["call"]["votes"]) == 4 and j["sessions"] == []
     if j["setup"]:
         s = j["setup"]
         assert s["risk"] == abs(s["entry"] - s["stop"]) and s["r"] == pytest.approx(s["reward"] / s["risk"])

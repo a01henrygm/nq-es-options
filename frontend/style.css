@@ -493,5 +493,5 @@ details.adv>summary{font-family:var(--mono);font-size:.86em;color:var(--amber);t
 
 /* Daily report */
 .rp .go{background:#fff;color:#000;border-color:#fff;padding:15px 30px;font-weight:700}
-.rp-pages{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:14px;margin-top:14px}.rp-pages canvas{width:100%;height:auto;border:1px solid #444}
+.rp-pages{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:14px;margin-top:14px}.rp-pages img{width:100%;height:auto;border:1px solid #444}
 @media (pointer:coarse){.rp .go,#rp_pic{width:100%}#rp_pic{padding:12px;margin-top:8px}}

@@ -77,6 +77,7 @@ def register(app, h, q):
         if call.get("unit") != out["unit"] or call.get("conv") != convention:     # locked in other prices (no NQ quote then) or with the other dealer setting
             call, locked = made, False
         out.update(call=call, locked=locked, status=ds.status(call, F(hi), F(lo), F(snap.spot)) if live else None, record=ds.record(h.db, u, day), traded=bool(traded))
+        out["sessions"] = [{"name": n, "price": p, "at": t} for n, p, t in traded]
         # the best setup
         gp = q.game_plan(u, convention)
         cards = (gp.get("cards") or []) + (gp.get("more") or [])

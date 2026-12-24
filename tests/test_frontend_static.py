@@ -68,3 +68,14 @@ def test_iv_walls_are_asked_for_by_default():
 def test_the_report_has_the_flag_and_the_photo_is_never_sent():
     js = (FRONT / "report.js").read_text()
     assert "RPFLAG" in js and "localStorage" in js and js.count("fetch(") == 1 and "flagrow" not in HTML
+
+
+def test_the_report_holds_every_report_in_black_and_white():
+    js = (FRONT / "report_parts.js").read_text()
+    assert HTML.index('src="report_parts.js"') < HTML.index('src="report.js"') and "fetch(" not in js and "delayed" not in js.lower()
+    api = "".join(p.read_text() for p in (FRONT.parent / "backend").glob("api*.py"))
+    paths = re.findall(r'\["\w+", "(/[\w/-]+)"\]', js)
+    assert len(paths) >= 30 and all(f'"/api{p}"' in api for p in paths)
+    for h in re.findall(r"#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})\b", js):
+        p = [h[i:i + 2] for i in (0, 2, 4)] if len(h) == 6 else list(h)
+        assert len({x.lower() for x in p}) == 1, h

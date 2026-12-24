@@ -33,6 +33,12 @@ Symbols differ by source: Cboe uses `_NDX` and `_SPX`; Massive uses `QQQ` and `S
 index options). Set them with `CBOE_UNDERLYINGS` and `MASSIVE_UNDERLYINGS` in `.env`. Futures prices and the basis you type
 on the Levels tab are shared by both sources.
 
+## New in 1.49.0
+
+- **Daily report** now holds every report in the app, sorted into sections, each with a picture or table and what it means: the plan, levels and playbook,
+  dealers (GEX, 0DTE, delta, charm, vanna, flip), open interest and volume, volatility, today so far, odds and setups, companies and calendar, and how it has
+  done. Anything without data is listed on the last page. **Update now** makes a fresh one.
+
 ## New in 1.48.0
 
 - **Daily report** tab: the Day sheet as one PDF. The iPhone opens the share sheet (Save to Files); the computer saves it in Downloads. The flag of Israel
