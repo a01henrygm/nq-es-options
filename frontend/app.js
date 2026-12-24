@@ -1102,7 +1102,7 @@ async function alertTick() {
   try {
     const j = await api("/analytics/levels", { underlying: S.u, ...selParams() }), spot = j.meta.spot, ds = j.meta.data_status;
     if (j.selection.mode !== "all") j.levels = j.zones;
-    if (!["live", "delayed"].includes(ds)) return say(`Paused: data status is "${ds.replace(/_/g, " ")}". Alerts run while the market is open and data is updating.`);
+    if (!["live", "delayed"].includes(ds)) return say(`Paused: the newest data is from ${stamp(j.meta.source_timestamp) || "an unknown time"}.`);
     const near = j.levels.filter(l => AL.cats.includes(l.category) && Math.abs(l.value - spot) / spot * 100 <= AL.pct);
     say(`Watching ${j.levels.filter(l => AL.cats.includes(l.category)).length} levels. Price ${fmt(spot, 2)}. ${near.length} within ${AL.pct}%.`);
     for (const l of near) {

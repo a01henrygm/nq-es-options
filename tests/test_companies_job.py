@@ -49,6 +49,14 @@ def test_a_newer_report_is_announced_before_its_numbers():
     assert r["newer_at"].startswith("2027-01-27") and r["next"] is None and r["reported_at"].startswith("2026-10-28")
 
 
+def test_first_numbers_load_until_the_filings_take_over():
+    from pathlib import Path
+    db = Database(":memory:")
+    assert companies.save(db, (Path(__file__).resolve().parents[1] / "phone" / "companies_first.json").read_text())
+    s = companies.summary(db)
+    assert (s["n"], s["sales_up"], s["profit_up"], s["read"]) == (10, 9, 8, "STRONG")
+
+
 def test_file_to_app_and_a_bad_run_writes_nothing(tmp_path):
     def get(url, headers=None):
         if "nasdaq" in url:

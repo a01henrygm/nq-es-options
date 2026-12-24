@@ -135,6 +135,6 @@ def test_nothing_on_screen_says_delayed():
     from pathlib import Path
     f = Path(__file__).resolve().parents[1] / "frontend"
     for n in ("index.html", "app.js", "tv.js", "day.js", "quant.js", "extras.js", "more.js", "models.js", "playbook.js", "strat.js"):
-        assert "delayed" not in (f / n).read_text().lower(), n
+        assert "delayed" not in (f / n).read_text().replace('["live", "delayed"].includes(ds)', "").lower(), n
     c, db, now = simulated_day()
     assert "delayed" not in c.get("/api/analytics/bias", params={"underlying": "_NDX"}).json()["data"]["cautions"].__str__()

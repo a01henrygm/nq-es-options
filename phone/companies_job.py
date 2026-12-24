@@ -8,6 +8,7 @@ GitHub runs it twice every weekday (.github/workflows/phone.yml) and publishes t
   which ten            Nasdaq's member list and market values (the index's own weight rule); if Nasdaq does not answer, the last known ten"""
 from __future__ import annotations
 import json
+import os
 import sys
 import time
 import urllib.request
@@ -15,7 +16,8 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-UA = {"User-Agent": "Q DATA a01henrygm@users.noreply.github.com", "Accept": "application/json"}
+CONTACT = os.environ.get("SEC_CONTACT", "").strip()          # the SEC only answers tools that give a contact email (sec.gov/developer)
+UA = {"User-Agent": f"Q DATA {CONTACT}", "Accept": "application/json"}
 BROWSER = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36",
            "Accept": "application/json, text/plain, */*", "Accept-Language": "en-US,en;q=0.9", "Origin": "https://www.nasdaq.com", "Referer": "https://www.nasdaq.com/"}
 START = {"AAPL": ("Apple", .0749, 320193), "NVDA": ("Nvidia", .0515, 1045810), "MSFT": ("Microsoft", .0513, 789019), "GOOGL": ("Alphabet", .0497, 1652044),
@@ -138,6 +140,8 @@ def build(path, prev=None, get=fetch, now=None):
 
 
 if __name__ == "__main__":
+    if "@" not in CONTACT:
+        raise SystemExit("SEC_CONTACT is not set: add a contact email as a repository secret (Settings, Secrets and variables, Actions).")
     old = None
     if len(sys.argv) > 2:
         try:
