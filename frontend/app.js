@@ -5,6 +5,9 @@ const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "
 const fmt = (n, d = 0) => n == null || isNaN(n) ? "-" : Number(n).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
 const hm12 = s => { const [h, m] = s.slice(11, 16).split(":"); return `${h % 12 || 12}:${m} ${h < 12 ? "AM" : "PM"}`; };      // "2026-12-23 13:00:00" to "1:00 PM"
 const et = iso => iso ? new Date(iso).toLocaleString("en-US", { timeZone: "America/New_York", hour12: true, month: "short", day: "numeric", hour: "numeric", minute: "2-digit", second: "2-digit" }) + " ET" : "none supplied";
+// 1.47.0: a date and time in place of a status word. Only data that is too old for the situation is called old.
+const stamp = t => t ? new Date(t).toLocaleString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) + " ET" : "";
+const stTxt = (st, t) => (st === "stale" ? "Old: " : "") + (stamp(t) || "No time given");
 const TABS = [["home", "Home"], ["gameplan", "Game plan"], ["levels", "Key levels"], ["bias", "Bias and plan"], ["session", "Session"], ["regime", "Regime"], ["vix", "Volatility (VIX)"], ["earnings", "Earnings"], ["levelmap", "Level map"], ["playbook", "Playbook"], ["stackmap", "Stack map"], ["chartread", "Chart read"], ["hodlod", "HOD / LOD"], ["models", "Models"], ["quant", "Quant lab"], ["overview", "All symbols"], ["sheet", "Pre-market sheet"], ["day", "Day sheet"],
   ["chain", "Options chain"], ["gex", "GEX by strike"], ["zerodte", "0DTE GEX"], ["flip", "Gamma flip"], ["flows", "Charm and vanna"], ["oi", "Open interest"], ["volume", "Volume"], ["heatmap", "Activity heatmap"], ["imap", "Interval map"], ["preopen", "Overnight changes"],
   ["iv", "IV by strike"], ["surface", "Vol surface"], ["move", "Expected move"], ["delta", "Delta exposure"], ["journal", "Journal"], ["scorecard", "Scorecard"], ["react", "Level reactions"], ["flow", "Unusual volume"],
@@ -99,7 +102,7 @@ const HELP = {
   journal: ["Your trade journal. Log a trade and the app records which level, regime and bias you traded into, so you can see where your best trades come from.", "Enter prices in the units you trade (NQ or ES points); with a saved basis the app matches them to the mapped levels. Stats group your results by the nearest level type, the regime and whether you traded with or against the bias."],
   scorecard: ["Which levels actually work, and whether the regime call matched the day: how often each level type held after a touch and how far price went, and each day's regime next to its real range.", "Built from the app's own level reaction log and stored prices, so it gets more reliable with weeks of data. Small samples are marked. Descriptive, not proof of an edge."],
   phone: ["Open the dashboard on your phone. On the same Wi-Fi it works right away; from anywhere it uses Tailscale, a free private network app, so nothing is exposed to the internet.", "Turning it on asks for a password, lets other devices on your network reach this computer, and restarts the app. Windows or macOS may ask once to allow Q DATA through the firewall or to accept incoming connections: allow it."],
-  levels: ["The short list of price levels and zones that matter most right now, built from option positioning. A zone is a band of neighbouring strikes, not a single price.", "Each row is one level or zone, highest price first. Score is how important it ranks (size x type x closeness to price). Use Show to switch between the most important, the closest to price, or everything. Copy the paste text into the TradingView indicator to draw them. These are estimates from delayed data, not signals."],
+  levels: ["The short list of price levels and zones that matter most right now, built from option positioning. A zone is a band of neighbouring strikes, not a single price.", "Each row is one level or zone, highest price first. Score is how important it ranks (size x type x closeness to price). Use Show to switch between the most important, the closest to price, or everything. Copy the paste text into the TradingView indicator to draw them. These are estimates from the data time shown, not signals."],
   bias: ["A scorecard of what option positioning leans toward today: bullish, bearish or mixed, and how much to trust that reading.", "Each row is one clue with its own lean; the verdict is their total. It describes positioning, not a forecast. Event days and stale data lower the trust."],
   regime: ["Is today likely to be a pinned, mean-reverting day or one that can trend and expand? A scorecard that combines the gamma flip, volatility level and shape, skew, how much price has already moved, and scheduled events.", "Each row is one measure with its own lean (calm, neutral or unstable); the label is just their total, with the rule shown below. A tendency of how option hedging behaves, not a forecast of direction. The thresholds are my own and not backtested, and the volatility comparison gets better after about 10 sessions of stored history."],
   playbook: ["A chart like TradingView with the biggest levels as zones, and three plans for how to react to them: Bullish, Bearish and Choppy. The banner says which plan fits today and why.", "Each plan lists its levels with what to do there (must hold, work through, target, fade the edge), what makes it play out and what proves it wrong. Projected candles on the chart act each plan out; pick a plan or All three with the buttons. The pick scores the gamma regime, the 0DTE flip, the move from the open and dealer delta drift. Scenarios, not forecasts."],
@@ -159,8 +162,7 @@ const base = () => ({ underlying: S.u, expiration: exps(), convention: $("conv")
 
 function metaBar(m) {
   if (!m) return "";
-  const t = m.source_timestamp ? new Date(m.source_timestamp).toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" }) + " ET" : "no source time";
-  return `<div class="metabar"><span class="badge ${esc(m.data_status)}">${esc(m.data_status.replace(/_/g, " "))}</span><span>${esc(m.provider)} data as of ${t}</span>
+  return `<div class="metabar"><span class="badge ${esc(m.data_status)}">${esc(stTxt(m.data_status, m.source_timestamp))}</span><span>${esc(m.provider)}</span>
   <details><summary>Details</summary><div class="full"><span>Symbol ${esc(m.underlying)}</span><span>Source time: ${et(m.source_timestamp)}</span><span>Retrieved: ${et(m.retrieved_at)}</span><span>Calculated: ${esc(m.calculated_at_et)}</span>
   <span>${esc(m.served_from)}</span><span>${esc(m.freshness.note)}</span>${m.spot_note ? `<span>Price note: ${esc(m.spot_note)}</span>` : ""}</div></details></div>`;
 }
@@ -673,7 +675,7 @@ const R = {
           <span style="color:#ff9f43">Call OI zone</span> ${rng(z.oi_call, off)}<br><span style="color:#d9480f">Put OI zone</span> ${rng(z.oi_put, off)}<br>
           <span style="color:#2ec4b6">Call volume zone</span> ${rng(z.volume_call, off)}<br><span style="color:#f06292">Put volume zone</span> ${rng(z.volume_put, off)}<br>
           ${em ? `Expected move ${fmt(em.low, 0)} to ${fmt(em.high, 0)}<br>` : ""}
-          <span class="badge ${esc(r.data_status)}">${esc(r.data_status.replace(/_/g, " "))}</span> <span class="dim">${et(r.source_timestamp)}</span></div>
+          <span class="badge ${esc(r.data_status)}">${esc(stTxt(r.data_status, r.source_timestamp))}</span></div>
         <button data-open="${esc(r.underlying)}">Open full daily bias</button></div>`;
     }).join("");
     $("view").innerHTML = `<div class="panel"><h2>Market overview: daily bias for every symbol</h2>
@@ -699,7 +701,7 @@ const R = {
     const unusual = (vol.unusual_volume && vol.unusual_volume.flagged) || [];
     $("view").innerHTML = `<div class="panel sheet"><div class="noprint" style="float:right"><button class="go" id="prn">Print / save as PDF</button></div>
       <h1>Pre-market sheet: ${esc(S.u)}${root ? " to " + esc(root) : ""}</h1>
-      <div class="metabar"><span>Source: <b>${esc(m.provider)}</b></span><span>Data time: ${et(m.source_timestamp)}</span><span>Status: <span class="badge ${esc(m.data_status)}">${esc(m.data_status.replace(/_/g, " "))}</span></span><span>Printed ${new Date().toLocaleString("en-US", { timeZone: "America/New_York" })} ET</span></div>
+      <div class="metabar"><span>Source: <b>${esc(m.provider)}</b></span><span>Data time: <span class="badge ${esc(m.data_status)}">${esc(stTxt(m.data_status, m.source_timestamp))}</span></span><span>Printed ${new Date().toLocaleString("en-US", { timeZone: "America/New_York" })} ET</span></div>
       <div class="msg" style="border-color:${col}"><span class="big" style="color:${col}">${esc(d.verdict)}</span> (confidence ${esc(d.confidence.label)}). ${esc(d.day_type.label)}. <span class="dim">${esc(d.day_type.why)}</span></div>
       ${rgj ? `<p><b>Regime:</b> <b style="color:${regCol(rgj.data.label)}">${esc(rgj.data.label)}</b> (confidence ${esc(rgj.data.confidence)}). <span class="dim">${esc(rgj.data.meaning)}</span></p>` : ""}
       <p><b>Scheduled events (next 3 days):</b> ${evs.length ? evs.map(e => `${e.days_away === 0 ? "today" : e.days_away === 1 ? "tomorrow" : "in " + e.days_away + " days"}${e.time ? " " + e.time + " ET" : ""} ${esc(e.name)} (${esc(e.importance)})`).join("; ") : "none listed"}</p>
@@ -796,7 +798,7 @@ const R = {
   },
   async status() {
     const s = await api("/status");
-    const rows = Object.entries(s.underlyings).map(([u, v]) => `<tr><td>${esc(u)}</td><td><span class="badge ${esc(v.data_status)}">${esc(v.data_status.replace(/_/g, " "))}</span></td><td>${et(v.snapshot_source_timestamp)}</td><td>${et(v.last_attempt)}</td><td>${et(v.last_success)}</td><td>${et(v.last_new_data)}</td><td>${v.consecutive_failures}</td><td>${v.last_error ? esc(v.last_error.kind + ": " + v.last_error.message) : ""}</td></tr>`).join("");
+    const rows = Object.entries(s.underlyings).map(([u, v]) => `<tr><td>${esc(u)}</td><td><span class="badge ${esc(v.data_status)}">${esc(stTxt(v.data_status, v.snapshot_source_timestamp))}</span></td><td>${et(v.snapshot_source_timestamp)}</td><td>${et(v.last_attempt)}</td><td>${et(v.last_success)}</td><td>${et(v.last_new_data)}</td><td>${v.consecutive_failures}</td><td>${v.last_error ? esc(v.last_error.kind + ": " + v.last_error.message) : ""}</td></tr>`).join("");
     $("view").innerHTML = `<div class="panel"><h2>System status</h2><p>Data sources: ${s.available_sources.map(n => `<b>${esc(n.label)}</b> ${n.enabled ? '<span class="badge ok">on</span>' : `<span class="badge unavailable">off</span> <span class="dim">${esc(n.reason)}</span>`}`).join(" &nbsp; ")}. Showing: <b>${esc(s.source)}</b>.</p><p>Provider: <b>${esc(s.provider)}</b>. ${s.requires_key ? `API key configured: <b>${s.api_key_configured ? "yes" : "NO"}</b>. ` : "No API key needed for this provider. "}Data timing: <b>${esc(s.options_plan)}</b>. Market: <span class="badge ${esc(s.market_state)}">${esc(s.market_state)}</span> (${esc(s.now_et)}). Next open: ${et(s.next_open_et)}. Polling every ${s.poll_seconds}s (slower when closed).</p>
       <table><tr><th>Underlying</th><th>Data</th><th>Source time</th><th>Last attempt</th><th>Last success</th><th>Last new data</th><th>Failures</th><th>Last error</th></tr>${rows}</table>
       <h3>Recent provider errors</h3><table><tr><th>Time</th><th>Underlying</th><th>Kind</th><th>Message</th></tr>${s.recent_errors.map(e => `<tr><td>${et(e.at)}</td><td>${esc(e.underlying)}</td><td>${esc(e.kind)}</td><td>${esc(e.message)}</td></tr>`).join("") || "<tr><td colspan=4>None</td></tr>"}</table></div>`;
@@ -1046,13 +1048,13 @@ function monitorDraw(st) {
   $("monitor").innerHTML = Object.entries(us).map(([u, x]) => {
     const prev = NAV.mon[u], dir = prev != null && x.spot != null ? Math.sign(x.spot - prev) : 0;
     if (x.spot != null) NAV.mon[u] = x.spot;
-    const ds = (x.data_status || "").replace(/_/g, " ");
+    const ds = x.data_status ? stTxt(x.data_status, x.snapshot_source_timestamp) : "";
     return `<button class="mon${u === S.u ? " on" : ""}${dir > 0 ? " up" : dir < 0 ? " dn" : ""}" data-mu="${esc(u)}" title="Switch to ${esc(u.replace(/^_/, ""))}">
       <span class="ms">${esc(u.replace(/^_/, ""))}</span><b>${x.spot != null ? fmt(x.spot, 2) : "-"}</b><span class="md ${esc(x.data_status || "")}">${esc(ds.toUpperCase())}</span></button>`;
   }).join("") + `<span class="monnote">${esc(String(st.market_state || "").replace(/_/g, " ").toUpperCase())}</span>`;
   $("monitor").querySelectorAll("[data-mu]").forEach(b => b.onclick = async () => { S.u = b.dataset.mu; $("u").value = S.u; await loadExps(); render(); });
   const x = us[S.u];
-  $("sbsym").innerHTML = x ? `<b>${esc(S.u.replace(/^_/, ""))}</b> ${x.spot != null ? fmt(x.spot, 2) : "-"} <span class="dim">${esc((x.data_status || "").replace(/_/g, " "))}</span>` : "";
+  $("sbsym").innerHTML = x ? `<b>${esc(S.u.replace(/^_/, ""))}</b> ${x.spot != null ? fmt(x.spot, 2) : "-"} <span class="dim">${esc(x.data_status ? stTxt(x.data_status, x.snapshot_source_timestamp) : "")}</span>` : "";
 }
 async function wireTick() {
   if (!S.u) return;
@@ -1087,7 +1089,7 @@ function drawAlertPanel() {
     <label>Alert when price is within (% of price)<input id="al_pct" size="6" value="${AL.pct}"></label>
     <label><span><input type="checkbox" id="al_sound" ${AL.sound ? "checked" : ""}> Sound</span></label><label><span><input type="checkbox" id="al_notify" ${AL.notify ? "checked" : ""}> Desktop notification</span></label></div>
     <div class="row">${cats.map(([k, n]) => `<label><span><input type="checkbox" data-ac="${k}" ${AL.cats.includes(k) ? "checked" : ""}> ${n}</span></label>`).join("")}</div>
-    <p class="dim">Alerts only work while this page is open in a browser tab. They use the app's data, which is about 15 minutes delayed, and they pause when the market is closed or data is stale. Each level alerts at most once per 30 minutes.</p><div id="al_status" class="dim"></div>`;
+    <p class="dim">Alerts only work while this page is open in a browser tab. They use the app's data at the time shown at the top, and they pause when the market is closed or data is stale. Each level alerts at most once per 30 minutes.</p><div id="al_status" class="dim"></div>`;
   $("al_on").onchange = async () => { AL.on = $("al_on").checked; if (AL.on && AL.notify && "Notification" in window) await Notification.requestPermission(); saveAlerts(); alertTick(); };
   $("al_pct").onchange = () => { AL.pct = Math.max(0.01, parseFloat($("al_pct").value) || 0.1); saveAlerts(); };
   $("al_sound").onchange = () => { AL.sound = $("al_sound").checked; saveAlerts(); if (AL.sound) beep(); };
@@ -1170,7 +1172,7 @@ function setState(st) {
   $("mstate").textContent = "Market " + st.market_state.replace(/_/g, " "); $("mstate").className = "badge " + st.market_state;
   const x = (st.underlyings || {})[S.u];
   monitorDraw(st);
-  $("tick").innerHTML = x && x.spot != null ? `<b>${fmt(x.spot, 2)}</b><span class="sub">${esc(S.u.replace(/^_/, ""))}${x.data_status ? ", " + esc(x.data_status.replace(/_/g, " ")) : ""}</span>` : "";
+  $("tick").innerHTML = x && x.spot != null ? `<b>${fmt(x.spot, 2)}</b><span class="sub">${esc(S.u.replace(/^_/, ""))}${x.data_status ? ", " + esc(stTxt(x.data_status, x.snapshot_source_timestamp)) : ""}</span>` : "";
 }
 loadUI();
 boot();

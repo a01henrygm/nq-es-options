@@ -489,3 +489,4 @@ details.adv>summary{font-family:var(--mono);font-size:.86em;color:var(--amber);t
 .dy section h3{color:#fff}.dy .msg{border-color:#fff;background:#161616}
 .dy-ch{display:flex;justify-content:space-between;max-width:520px;margin:0 auto 4px;color:var(--dim);font-size:.84em}
 .dy details summary{color:#fff}
+.dy time{display:block;color:var(--dim);font-size:.84em;margin:-4px 0 10px}.dy-lv time{margin:2px 0 0}

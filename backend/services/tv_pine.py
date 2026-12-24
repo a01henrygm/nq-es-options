@@ -37,7 +37,7 @@ indicator(__TITLE__, shorttitle = __SHORT__, overlay = true, max_lines_count = 5
 // Add this script once. Each session (or when Q DATA alerts that levels changed): in Q DATA open the TradingView tab, click
 // __COPYBTN__, then open these settings, click into "Levels", select all, paste, OK. The script never changes, so your settings stay put.
 // Every level starts on the candle of the options data time it first appeared (the data reaches Q DATA about 15 minutes later).
-// Levels are estimates from delayed options data. Context, not signals.
+// Levels are estimates from options data. Context, not signals.
 
 // ---- settings (new settings only ever go at the end) ----
 grpD = "Paste the levels from Q DATA"

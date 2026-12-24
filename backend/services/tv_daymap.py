@@ -24,7 +24,7 @@ indicator("Q DATA Day Map", shorttitle = "QD Day Map", overlay = true, max_lines
 // Add this script once. Each session: in Q DATA open the TradingView tab, click Copy NDX combined (or QQQ / SPX), then open these
 // settings, click into "Levels", select all, paste, OK. The same copy also works in Q DATA NDX, so one copy feeds both.
 // Draws only three things: every strike's GEX as bars, the key levels of the day, and the straddle (expected move).
-// Levels are estimates from delayed options data. Context, not signals.
+// Levels are estimates from options data. Context, not signals.
 
 // ---- settings (new settings only ever go at the end) ----
 grpD = "Paste the levels from Q DATA"

@@ -96,7 +96,7 @@ def compute_bias(snap, now, fresh, convention="standard", prev_skew=None, actual
     if not has_oi:
         cautions.append("Open interest reads zero here, so walls use today's volume, which only shows where trading happened.")
     if fresh.status in ("delayed", "closed_last_session"):
-        cautions.append("Data is delayed or from the last session, so levels may trail the market.")
+        cautions.append("Levels are as of the data time shown, so check them against the live price.")
     if nstr < 10:
         cautions.append(f"Only {nstr} strikes were read, so signals are weak.")
     em = an.expected_move(cons, spot, now)

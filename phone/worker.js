@@ -57,6 +57,12 @@ const yahoo = async (q) => {
   } catch (e) { /* the other host */ }
   return null;
 };
+// QQQ's biggest companies and their last reports: a file GitHub makes from the SEC filings twice every weekday
+let coAt = 0;
+const reports = async () => {
+  if (Date.now() - coAt < 3600000) return; coAt = Date.now();
+  try { const r = await fetch("./companies.json"); if (!r.ok) throw 0; const t = await r.text(); if (await lock(() => eng.set_companies(t))) say("data", {}); } catch (e) { coAt = Date.now() - 3300000; }
+};
 // the nights too, for the Day sheet's overnight levels: every ten minutes, and never in the way of the live quote
 const nights = async () => {
   if (Date.now() - nqDays < 600000) return; nqDays = Date.now();
@@ -77,7 +83,7 @@ const live = async () => { if (eng) say("live", { px: JSON.parse(await lock(() =
 let ticking = false;
 async function tick() {
   if (ticking || !keys || !visible) return; ticking = true;
-  try { await nq(); await live(); nights(); } catch (e) { /* next time */ } finally { ticking = false; }
+  try { await nq(); await live(); nights().then(reports); } catch (e) { /* next time */ } finally { ticking = false; }
 }
 async function refresh(force) {
   if (!keys) return;

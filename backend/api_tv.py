@@ -487,7 +487,7 @@ def register(app, h, q, tab_parts):
         root = finfo.get("root")
         units = f"ESTIMATED {root} points (from {m['underlying']})" if mapped else f"{m['underlying']} units: no {root or 'futures'} price or basis saved, use the offset"
         made = to_et(now).strftime("%Y-%m-%d %H:%M ET")
-        rows = [("Data as of", to_et(data_t).strftime("%H:%M ET") + " (about 15 min delayed)"), ("Copied", to_et(now).strftime("%H:%M ET")),
+        rows = [("Data as of", to_et(data_t).strftime("%b %d, %I:%M %p ET")), ("Copied", to_et(now).strftime("%b %d, %I:%M %p ET")),
                 ("Prices", f"{root} (estimated)" if mapped else m["underlying"])] + list(extra_rows or [])
         heat = []
         if ind in ("lv", "all"):
@@ -613,7 +613,7 @@ def register(app, h, q, tab_parts):
         root = finfo.get("root")
         units = f"ESTIMATED {root} points (from {m['underlying']})" if mapped else f"{m['underlying']} units: no {root or 'futures'} price or basis saved, use the offset"
         made = to_et(now).strftime("%Y-%m-%d %H:%M ET")
-        info = [("Data as of", to_et(data_t).strftime("%H:%M ET") + " (about 15 min delayed)"), ("Copied", to_et(now).strftime("%H:%M ET")),
+        info = [("Data as of", to_et(data_t).strftime("%b %d, %I:%M %p ET")), ("Copied", to_et(now).strftime("%b %d, %I:%M %p ET")),
                 ("Prices", f"{root} (estimated)" if mapped else m["underlying"]), ("Showing", shown)]
         day = to_et(data_t).date().isoformat()
         gexp = tv.gex_profile(an.gex_by_strike(snap.contracts, snap.spot, now, convention)["strikes"], snap.spot, conv)
@@ -967,7 +967,7 @@ def register(app, h, q, tab_parts):
         roots = pro.chart_roots(t, root, mapped)
         units = f"{root} points (estimated from {t})" if mapped else f"{t} index points"
         made = to_et(now).strftime("%Y-%m-%d %H:%M ET")
-        rows = [("Data", to_et(data_t).strftime("%H:%M ET") + " (15 min delayed)"), ("Copied", to_et(now).strftime("%H:%M ET")),
+        rows = [("Data", to_et(data_t).strftime("%b %d, %I:%M %p ET")), ("Copied", to_et(now).strftime("%b %d, %I:%M %p ET")),
                 ("Prices", units)] + info
         j = pro.build_text(t, roots, units, made, ms(iso(data_t)), zs, rows)
         j.update({"ticker": t, "title": pro_pine.NAME, "roots": roots, "mapped": mapped, "data_as_of": iso(data_t), "made": made,

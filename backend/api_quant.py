@@ -408,8 +408,8 @@ def register(app, h):
                                 "(NDX for NQ charts, SPX for ES charts) and try again.")
             elif not mapped:
                 k = last / snap.spot
-                warnings.append(f"No {c['root'] or 'futures'} basis is saved, so the levels were scaled to your chart with the price it shows. Options data is "
-                                "delayed about 15 minutes, so they can be off by several points. Save a basis on the Key levels tab for exact prices.")
+                warnings.append(f"No {c['root'] or 'futures'} basis is saved, so the levels were scaled to your chart with the price it shows. Options data "
+                                "carries its own time, so they can be off by several points. Save a basis on the Key levels tab for exact prices.")
         else:
             problems.append("The last price could not be read from the chart.")
         seen = {round(float(x.get("price", 0)), 2): x for x in rd.get("levels_seen") or [] if isinstance(x.get("price"), (int, float))}
@@ -542,7 +542,7 @@ def register(app, h):
                 "metric": {"name": metric, "options": [{"name": m[0], "label": m[1], "meaning": m[2]} for m in HIST_METRICS],
                            "daily": [{"day": d, "value": v} for d, v in sorted(daily.items())][-40:], "intraday": intraday},
                 "futures_root": finfo.get("root"), "futures_ratio": k,
-                "note": "Built only from what this app stored while it was running (a price about every 2 minutes, about 15 minutes delayed). "
+                "note": "Built only from what this app stored while it was running (a price about every 2 minutes). "
                         "Futures prices use today's index-to-futures conversion, so older days are approximate."}
 
     # ---- stack map: where the most different kinds of levels pile up ----------------------------------------------------

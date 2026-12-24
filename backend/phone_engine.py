@@ -195,6 +195,10 @@ class PhoneEngine:
         if bars:
             self.db.set_meta("nq_5m", json.dumps(bars))
 
+    def set_companies(self, text: str) -> bool:
+        from .services import companies
+        return companies.save(self.db, text)
+
     def _pair(self, bars=None) -> bool:
         from statistics import median
         bars = bars if bars is not None else {int(k): v for k, v in json.loads(self.db.get_meta("nq_bars") or "{}").items()}

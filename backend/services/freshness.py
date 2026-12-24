@@ -48,9 +48,9 @@ def classify(source_ts: datetime | None, now: datetime, plan: str = "delayed", k
             limit = "2 minutes"
         else:
             ok, label = age <= DELAYED_MAX_AGE.total_seconds(), "delayed"
-            limit = "20 minutes (15 minute delay plus slack)"
+            limit = "20 minutes"
         if ok:
-            return Freshness(label, age, state, f"Within the expected window for a {plan} plan.")
+            return Freshness(label, age, state, "The newest data for this time of day.")
         return Freshness("stale", age, state, f"Market is open but the newest observation is older than {limit}.")
     # market closed / pre / after hours: the newest data should come from the latest session
     if source_ts >= market.last_close(now) - CLOSE_GRACE:

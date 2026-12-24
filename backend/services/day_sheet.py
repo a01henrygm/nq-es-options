@@ -87,34 +87,36 @@ def traded_levels(bars, day, now):
     rows = sorted((datetime.fromtimestamp(int(m) * 60, ET), v) for m, v in bars.items())
     at = lambda d, h, m=0: datetime.combine(d, time(h, m), tzinfo=ET)
     prev = day - timedelta(days=1)
-    span = lambda a, b: [v for t, v in rows if a <= t < min(b, now)]
+    span = lambda a, b: [(*v, t.isoformat()) for t, v in rows if a <= t < min(b, now)]
     out = []
 
     def hl(name, a, b):
         v = span(a, b)
         if v:
-            out.extend([(name + " high", max(x[1] for x in v)), (name + " low", min(x[2] for x in v))])
+            hi, lo = max(v, key=lambda x: x[1]), min(v, key=lambda x: x[2])
+            out.extend([(name + " high", hi[1], hi[4]), (name + " low", lo[2], lo[4])])
     hl("Overnight", at(prev, 18), at(day, 9, 30))
     hl("Asia", at(prev, 20), at(day, 0))
     hl("London", at(day, 2), at(day, 5))
     for name, h, m in (("Midnight open", 0, 0), ("8:30 open", 8, 30)):
         v = span(at(day, h, m), at(day, h, m) + timedelta(minutes=5))
         if v:
-            out.append((name, v[0][0]))
+            out.append((name, v[0][0], v[0][4]))
     d = prev
     while not market.is_trading_day(d):
         d -= timedelta(days=1)
     v = span(*market.session(d))
     if v:
-        out.extend([("Yesterday's high", max(x[1] for x in v)), ("Yesterday's low", min(x[2] for x in v)), ("Yesterday's close", v[-1][3])])
+        hi, lo = max(v, key=lambda x: x[1]), min(v, key=lambda x: x[2])
+        out.extend([("Yesterday's high", hi[1], hi[4]), ("Yesterday's low", lo[2], lo[4]), ("Yesterday's close", v[-1][3], market.session(d)[1].isoformat())])
     return out
 
 
 # ---- the levels to watch ---------------------------------------------------------------------------------------------
 def watch(traded, options, spot, sigma, state, each=3):
-    """traded: [(name, price)], options: [{name, price, strength, call}], all in the prices shown. The best few on each side, nearest first."""
-    pool = [{"price": p, "names": [n], "w": WEIGHT.get(n, 0.5), "call": None, "traded": True} for n, p in traded]
-    pool += [{"price": o["price"], "names": [o["name"]], "w": 0.35 + 0.5 * o["strength"], "call": o["call"], "traded": False} for o in options]
+    """traded: [(name, price, time)], options: [{name, price, strength, call}], all in the prices shown. The best few on each side, nearest first."""
+    pool = [{"price": p, "names": [n], "w": WEIGHT.get(n, 0.5), "call": None, "traded": True, "at": at} for n, p, at in traded]
+    pool += [{"price": o["price"], "names": [o["name"]], "w": 0.35 + 0.5 * o["strength"], "call": o["call"], "traded": False, "at": o.get("at")} for o in options]
     merged = []
     for x in sorted(pool, key=lambda x: (not x["traded"], -x["w"])):
         twin = next((y for y in merged if abs(y["price"] - x["price"]) <= 0.0004 * spot), None)
@@ -182,7 +184,7 @@ def keep(db, u, day, now, made):
     all_ = json.loads(db.get_meta(key) or "{}")
     if now >= op and iso in all_:
         return all_[iso], True
-    row = {**made, "at": now.astimezone(ET).strftime("%H:%M"), "on_time": now < op + timedelta(minutes=30)}
+    row = {**made, "at": now.isoformat(), "on_time": now < op + timedelta(minutes=30)}
     all_[iso] = row
     db.set_meta(key, json.dumps({d: all_[d] for d in sorted(all_)[-90:]}))
     return row, now >= op

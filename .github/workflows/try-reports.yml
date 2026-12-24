@@ -1,0 +1,15 @@
+name: Try company reports
+on:
+  push:
+    branches: [app-fundamentals]
+permissions:
+  contents: read
+jobs:
+  try:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python phone/companies_job.py out.json && cat out.json

@@ -70,7 +70,7 @@ cVR  = input.color(#0d9488, "", group = grpL, inline = "vr")
 
 // ---- 3. HOD / LOD and quant targets -------------------------------------------------------------------------------------
 grpH = "3. HOD / LOD and quant targets"
-onDay   = input.bool(true, "High / low of day (live, from this chart)", group = grpH, inline = "dy", tooltip = "Today's real high and low, tracked bar by bar on this chart (not the delayed app data). Before the day starts it shows the previous day's as PREV HOD / PREV LOD.")
+onDay   = input.bool(true, "High / low of day (live, from this chart)", group = grpH, inline = "dy", tooltip = "Today's real high and low, tracked bar by bar on this chart (not the app's data). Before the day starts it shows the previous day's as PREV HOD / PREV LOD.")
 cDH     = input.color(#15803d, "", group = grpH, inline = "dy")
 cDL     = input.color(#b91c1c, "", group = grpH, inline = "dy")
 dayFrom = input.string("9:30 open (RTH)", "Day starts", options = ["9:30 open (RTH)", "Globex open (6 pm ET)"], group = grpH)

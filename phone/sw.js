@@ -6,6 +6,7 @@ self.addEventListener("fetch", e => {
   const u = new URL(e.request.url);
   if (e.request.method !== "GET" || u.origin !== location.origin) return;              // Alpaca and everything else: never stored
   const net = () => fetch(e.request, { cache: "no-cache" }).then(r => { if (r.ok) { const c = r.clone(); caches.open(C).then(x => x.put(e.request, c)); } return r; });
+  if (u.pathname.endsWith("/companies.json")) { e.respondWith(net().catch(() => caches.match(e.request))); return; }          // new twice a day
   e.respondWith(e.request.mode === "navigate" ? net().catch(() => caches.match(e.request, { ignoreSearch: true }))   // the page itself: newest first
     : caches.open(C).then(c => c.match(e.request)).then(r => r || net()));
 });

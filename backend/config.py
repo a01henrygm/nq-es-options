@@ -74,7 +74,7 @@ class Settings:
 
 
 PROVIDER_NAMES = ("cboe", "massive")
-LABELS = {"cboe": "Cboe (free, about 15 min delayed)", "massive": "Massive / Polygon (your key)"}
+LABELS = {"cboe": "Cboe (free)", "massive": "Massive / Polygon (your key)"}
 
 
 def _listify(v) -> tuple:

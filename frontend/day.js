@@ -7,7 +7,7 @@ const dySvg = (w, h, body, label) => `<svg class="dy-svg" viewBox="0 0 ${w} ${h}
 const dyT = (x, y, s, o = {}) => `<text x="${x}" y="${y}" fill="${o.c || "#E6E6E6"}" font-size="${o.s || 13}" font-weight="${o.b ? 700 : 400}" text-anchor="${o.a || "start"}">${esc(s)}</text>`;
 const dyL = (x1, y1, x2, y2, c, w = 1.5, dash) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${c}" stroke-width="${w}"${dash ? ` stroke-dasharray="${dash}"` : ""}/>`;
 const dyB = (x, y, w, h, c, o = 1) => `<rect x="${x}" y="${y}" width="${w}" height="${Math.max(0, h)}" fill="${c}" opacity="${o}"/>`;
-const dyP = v => v == null ? "-" : fmt(v, v % 1 || v < 2000 ? 2 : 0), dyPts = v => fmt(v, v % 1 && v < 100 ? 1 : 0);
+const dyP = v => v == null ? "-" : fmt(v, v % 1 || v < 2000 ? 2 : 0), dyDay = d => new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }), dyPts = v => fmt(v, v % 1 && v < 100 ? 1 : 0);
 // labels keep their order and never sit on each other
 function dySpread(ys, gap, lo, hi) {
   const o = ys.map((y, i) => [y, i]).sort((a, b) => a[0] - b[0]), out = [];
@@ -98,7 +98,7 @@ function dyLevel(x, up, unit, next, back) {
     const p = brk ? [[6, Y(30)], [18, Y(20)], [30, Y(25)], [42, Y(10)], [54, Y(-9)], [66, Y(-4)], [78, Y(-20)], [90, Y(-32)]] : [[6, Y(30)], [18, Y(18)], [30, Y(22)], [42, Y(3)], [54, Y(8)], [66, Y(20)], [78, Y(15)], [90, Y(33)]];
     return dySvg(100, 92, dyL(0, ly, 100, ly, DYA, 2) + dyCandles(p, 7), brk ? "Break" : "Hold"); };
   const go = (v, f) => v == null ? f : dyP(v), lean = { HOLD: "Should hold", BREAK: "Should break", CHOP: "Could go either way" }[x.call];
-  return `<div class="dy-lv${x.main ? " main" : ""}"><div class="dy-lvh"><b>${dyP(x.price)}</b><span>${esc(x.names.slice(0, 2).join(" + "))}</span><em>${lean}</em></div>
+  return `<div class="dy-lv${x.main ? " main" : ""}"><div class="dy-lvh"><b>${dyP(x.price)}</b><span>${esc(x.names.slice(0, 2).join(" + "))}</span><em>${lean}</em></div>${dyAt(x.traded ? "Traded" : "Options", x.at)}
     <div class="dy-two"><figure class="${x.call === "HOLD" ? "on" : ""}">${pic(false)}<figcaption>Holds: <b>${up ? "short" : "long"}</b> to ${go(back, "the middle")}</figcaption></figure>
     <figure class="${x.call === "BREAK" ? "on" : ""}">${pic(true)}<figcaption>Breaks: <b>${up ? "long" : "short"}</b> to ${go(next, "open air")}</figcaption></figure></div></div>`;
 }
@@ -118,13 +118,15 @@ function dyRegime(r) {
 function dyCompanies(c) {
   const W = 360, rh = 36, cap = 120, big_ = Math.max(...c.rows.map(r => r.weight));
   const g = c.rows.map((r, i) => {
-    const y = i * rh + 6, k = 26 * Math.sqrt(r.weight / big_), over = r.growth > cap, w = Math.max(2, Math.min(cap, Math.abs(r.growth)) / cap * 128), up = r.profit > 0, ax = 338, ay = y + 14;
+    const y = i * rh + 6, k = 26 * Math.sqrt(r.weight / big_), over = r.growth > cap, w = Math.max(2, Math.min(cap, Math.abs(r.growth)) / cap * 128), up = r.up, ax = 338, ay = y + 14;
     return `<rect x="${14 - k / 2}" y="${y + 14 - k / 2}" width="${k}" height="${k}" fill="#fff"/>` + dyT(34, y + 13, r.ticker, { b: 1, s: 14 }) + dyT(34, y + 27, fmt(r.weight, 1) + "%", { s: 11, c: "#999" })
       + dyB(94, y + 5, w, 18, "#fff") + (over ? `<path d="M${94 + w - 24} ${y + 26}l8-24M${94 + w - 17} ${y + 26}l8-24" stroke="#000" stroke-width="3"/>` : "") + dyT(94 + w + 8, y + 20, (r.growth > 0 ? "+" : "") + r.growth + "%", { b: 1, s: 14 })
-      + `<path d="${up ? `M${ax} ${ay - 11}l10 12h-6v9h-8v-9h-6z` : `M${ax} ${ay + 11}l10-12h-6v-9h-8v9h-6z`}" fill="${up ? "#fff" : "#000"}" stroke="#fff" stroke-width="1.6"/>`;
+      + (up == null ? "" : `<path d="${up ? `M${ax} ${ay - 11}l10 12h-6v9h-8v-9h-6z` : `M${ax} ${ay + 11}l10-12h-6v-9h-8v9h-6z`}" fill="${up ? "#fff" : "#000"}" stroke="#fff" stroke-width="1.6"/>`);
   }).join("");
   return `<div class="dy-ch"><span>Share of QQQ</span><span>Sales growth</span><span>Profit</span></div>` + dySvg(W, c.rows.length * rh + 8, g, "Sales growth and profit direction of the ten biggest companies in QQQ");
 }
+
+const dyAt = (label, t) => t ? `<time datetime="${esc(t)}">${label ? esc(label) + " " : ""}${stamp(t)}</time>` : "";
 
 Object.assign(R, {
   async day() {
@@ -133,29 +135,29 @@ Object.assign(R, {
     const type = { range: "Range day: fade the edges", trend: "Trend day: trade the breaks", either: "Range or trend: wait for the first break" }[c.type];
     const st = { above: ["Price is above the bull line", DYG], below: ["Price is below the bear line", DYR], back: ["Broke a line, now back inside", DYN], between: ["No break yet", DYN] }[j.status];
     const past = [[c.bull, "above", DYG], [c.bear, "below", DYR]].filter(([x]) => x && x.past).map(([x, w, col]) => `<div><b>${Math.round(x.past.held * 100)}%</b><span>closed ${w} it, of ${x.past.n} past days that got this far</span></div>`).join("");
-    const a = c.watch.above, b = c.watch.below, px = x => x ? x.price : null, r80 = j.range && j.range.rows[0], rec = j.record, rg = j.regime, co = j.companies;
+    const a = c.watch.above, b = c.watch.below, px = x => x ? x.price : null, r80 = j.range && j.range.rows[0], rec = j.record, rg = j.regime, co = j.companies, T = j.times;
     const lv = [...a.map((x, i) => dyLevel(x, true, u, px(a[i + 1]), px(a[i - 1] || b[0]))).reverse(), ...b.map((x, i) => dyLevel(x, false, u, px(b[i + 1]), px(b[i - 1] || a[0])))];
     const mult = { NQ: [["MNQ", 2], ["NQ", 20]], ES: [["MES", 5], ["ES", 50]] }[j.root] || [];
     $("view").innerHTML = panel(`Day sheet, ${d}`, j.meta, `<div class="dy">
       ${j.early_close ? '<div class="dy-warn">Early close today at 1:00 PM. The day range is already shrunk for it.</div>' : ""}
       ${j.events.filter(e => e.importance === "high").map(e => `<div class="dy-warn">${esc(e.name)}${e.time ? " at " + hm12("2000-01-01 " + e.time) : ""}. Levels break easier around it.</div>`).join("")}
       ${j.root ? "" : note(`These are ${u} prices. They turn into NQ as soon as a real NQ quote is in.`)}
-      <section><h3>Bull or bear</h3>${dyDial(c)}<p class="dy-c">${c.side === "NONE" ? "" : c.strength + " lean. "}${type}.</p>${dyVotes(c)}
-        <p class="hint">${j.locked ? `Locked at ${hm12("2000-01-01 " + c.at)}.` : "Updates until 9:30, then locks."} ${rec.n ? `Right on ${rec.right} of ${rec.n} days so far.` : "Its record starts with today."}</p></section>
-      <section><h3>Where it changes</h3>${dyFlip(j)}${st ? `<p class="dy-c"><b>${st[0]}</b></p>` : ""}<p class="hint">A break is a 5-minute close past the line, not a wick.</p>${past ? `<div class="dy-past">${past}</div>` : ""}</section>
-      <section><h3>High and low of the day</h3>${j.range ? `${dyRange(j)}<div class="dy-hl"><div><span>HOD, 80% to 100%</span><b>${dyP(r80.high)} to ${dyP(j.range.rows[3].high)}</b></div><div><span>LOD, 80% to 100%</span><b>${dyP(r80.low)} to ${dyP(j.range.rows[3].low)}</b></div></div>
+      <section><h3>Bull or bear</h3>${dyAt("Options", T.options)}${dyDial(c)}<p class="dy-c">${c.side === "NONE" ? "" : c.strength + " lean. "}${type}.</p>${dyVotes(c)}
+        <p class="hint">${j.locked ? `Locked ${stamp(c.at)}.` : "Updates until 9:30, then locks."} ${rec.n ? `Right on ${rec.right} of ${rec.n} days so far.` : "Its record starts with today."}</p></section>
+      <section><h3>Where it changes</h3>${dyAt("NQ", T.nq)}${dyFlip(j)}${st ? `<p class="dy-c"><b>${st[0]}</b></p>` : ""}<p class="hint">A break is a 5-minute close past the line, not a wick.</p>${past ? `<div class="dy-past">${past}</div>` : ""}</section>
+      <section><h3>High and low of the day</h3>${j.open_is_real ? dyAt("Open", j.opens) : dyAt("NQ", T.nq)}${j.range ? `${dyRange(j)}<div class="dy-hl"><div><span>HOD, 80% to 100%</span><b>${dyP(r80.high)} to ${dyP(j.range.rows[3].high)}</b></div><div><span>LOD, 80% to 100%</span><b>${dyP(r80.low)} to ${dyP(j.range.rows[3].low)}</b></div></div>
         <p class="hint">80% means 8 days in 10 stayed inside (${Math.round(j.range.rows[0].check * 100)}% on days it had not seen). 100% is the furthest any of ${fmt(j.range.n)} days went. ${j.open_is_real ? "Fixed from the 9:30 open." : "Moves with price until 9:30, then fixes to the open."}</p>` : note("Loads once the past sessions are in. Give it a minute.")}</section>
-      <section><h3>Best setup</h3>${s ? `<div class="dy-sh"><b>${s.side}</b><span>${s.kind === "fade" ? "at the level" : "on the break"}: ${esc(s.label)}</span><em>Grade ${s.grade}</em></div>${dySetup(s, u)}
+      <section><h3>Best setup</h3>${dyAt("Made", T.made)}${s ? `<div class="dy-sh"><b>${s.side}</b><span>${s.kind === "fade" ? "at the level" : "on the break"}: ${esc(s.label)}</span><em>Grade ${s.grade}</em></div>${dySetup(s, u)}
         <div class="dy-rr"><div class="risk" style="flex:1"><span>Risk</span><b>${dyPts(s.risk)} pts</b>${mult.map(([n, m]) => `<i>$${fmt(s.risk * m)} a ${n}</i>`).join("")}</div><div class="rew" style="flex:${Math.min(3, Math.max(1, s.r))}"><span>Reward</span><b>${dyPts(s.reward)} pts</b>${mult.map(([n, m]) => `<i>$${fmt(s.reward * m)} a ${n}</i>`).join("")}</div></div>
         <p class="dy-c"><b>${fmt(s.r, 1)} R.</b> ${pc0(s.chance)} chance price reaches the entry${s.p_win == null ? "" : `, then ${pc0(s.p_win)} that it hits the target first`}.</p>
         ${s.grade === "C" ? note("Grade C is weak. Sitting out is a fine trade too.") : ""}${s.against ? note(`This trades against the ${c.side.toLowerCase()} call. Take it smaller or skip it.`) : ""}${s.far ? note("The target is past the 80% line, so take some off before it.") : ""}` : `<div class="dy-none">NO TRADE</div><p class="dy-c">${esc(j.no_setup)}</p>`}</section>
-      ${rg ? `<section><h3>Market regime</h3>${dyRegime(rg)}<p class="dy-c"><b>${esc(rg.say)}</b></p>
+      ${rg ? `<section><h3>Market regime</h3>${dyAt("Close of", rg.at)}${dyRegime(rg)}<p class="dy-c"><b>${esc(rg.say)}</b></p>
         <div class="dy-votes"><div class="${rg.gap50 > 0 ? "up" : "dn"}">${dyArr(rg.gap50)}<b>50-day</b><span>${fmt(Math.abs(rg.gap50) * 100, 1)}% ${rg.gap50 > 0 ? "above" : "below"}</span></div><div class="${rg.gap200 > 0 ? "up" : "dn"}">${dyArr(rg.gap200)}<b>200-day</b><span>${fmt(Math.abs(rg.gap200) * 100, 1)}% ${rg.gap200 > 0 ? "above" : "below"}</span></div></div>
         <p class="hint">${rg.names.map((n, i) => `${n} ${Math.round(rg.odds[i] * 100)}%`).join(", ")}. This one carries into the next day ${Math.round(rg.stay * 100)}% of the time. Volatility is higher than ${rg.index}% of past sessions.</p></section>` : ""}
-      ${co ? `<section><h3>Companies in QQQ</h3>${dyCompanies(co)}<p class="dy-c"><b>Fundamentals: ${co.read}.</b> ${co.sales_up} of 10 grew sales and ${co.profit_up} of 10 grew profit in their last report.</p>
-        <details class="adv" data-k="dy-co"><summary>Each report</summary><div class="body scroll"><table><tr><th>Company</th><th>Sales</th><th>Profit</th><th>Next report</th></tr>${co.rows.map(r => `<tr><td><b>${esc(r.name)}</b><br><span class="dim">${esc(r.note)}</span></td><td class="num">$${fmt(r.revenue_bn, 1)}B<br><span class="dim">${r.growth > 0 ? "+" : ""}${r.growth}%</span></td><td class="num">${r.profit > 0 ? "+" : ""}${r.profit}%<br><span class="dim">${esc(r.measure)}</span></td><td>${esc(r.next)}</td></tr>`).join("")}</table></div></details>
-        <p class="hint">These ten are ${fmt(co.weight, 0)}% of QQQ. Checked ${new Date(co.as_of + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" })}. This sets the big picture, not today's direction.</p>${co.out_of_date ? note(`${co.out_of_date} of these should have reported again since. Ask Claude to update them.`) : ""}</section>` : ""}
-      <section class="wide"><h3>Levels to watch at the New York open</h3>${dyMap(j)}${j.traded ? "" : `<p class="hint">Overnight, London and Asia levels ${j.root ? "are not in yet. They come from NQ's own trades on the iPhone app." : "need a real NQ quote."}</p>`}<div class="dy-lvs">${lv.join("")}</div></section>
+      ${co ? `<section><h3>Companies in QQQ</h3>${dyAt("Checked", co.made_at)}${dyCompanies(co)}<p class="dy-c"><b>Fundamentals: ${co.read}.</b> ${co.sales_up} of ${co.n} grew sales and ${co.profit_up} of ${co.profit_n} grew profit in their last report.</p>
+        <details class="adv" data-k="dy-co"><summary>Each report</summary><div class="body scroll"><table><tr><th>Company</th><th>Sales</th><th>Profit</th></tr>${co.rows.map(r => `<tr><td><b>${esc(r.name)}</b><br><span class="dim">${r.reported_at ? "Reported " + stamp(r.reported_at) : "Quarter to " + dyDay(r.quarter_end)}${r.newer_at ? "<br>New report " + stamp(r.newer_at) + ", numbers follow with its filing" : r.next ? "<br>Next about " + dyDay(r.next) : ""}</span></td><td class="num">$${fmt(r.revenue_bn, 1)}B<br><span class="dim">${r.growth > 0 ? "+" : ""}${r.growth}%</span></td><td class="num">${r.profit_bn == null ? "-" : `${r.profit_bn < 0 ? "-" : ""}$${fmt(Math.abs(r.profit_bn), 1)}B`}<br><span class="dim">${r.profit == null ? "" : (r.profit > 0 ? "+" : "") + r.profit + "%"}</span></td></tr>`).join("")}</table></div></details>
+        <p class="hint">These ${co.n} are ${fmt(co.weight, 0)}% of QQQ. Q DATA reads their SEC filings by itself, twice every weekday. This sets the big picture, not today's direction.</p></section>` : `<section><h3>Companies in QQQ</h3>${note("Loading the company reports.")}</section>`}
+      <section class="wide"><h3>Levels to watch at the New York open</h3>${dyAt("NQ", T.nq)}${dyMap(j)}${j.traded ? "" : `<p class="hint">Overnight, London and Asia levels ${j.root ? "are not in yet. They come from NQ's own trades on the iPhone app." : "need a real NQ quote."}</p>`}<div class="dy-lvs">${lv.join("")}</div></section>
       <details class="adv" data-k="dy-rule"><summary>How this is worked out</summary><div class="body"><pre style="white-space:pre-wrap;font:inherit" class="dim">${esc(j.rule)}</pre></div></details></div>`);
   },
 });

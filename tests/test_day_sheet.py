@@ -47,14 +47,17 @@ def bars():
 
 
 def test_traded_levels_come_from_the_right_hours():
-    t = dict(ds.traded_levels(bars(), DAY, datetime(2026, 12, 24, 9, 0, tzinfo=ET)))
+    lv = ds.traded_levels(bars(), DAY, datetime(2026, 12, 24, 9, 0, tzinfo=ET))
+    t = {n: p for n, p, _a in lv}
+    when = {n: a[:16] for n, _p, a in lv}
+    assert when["Overnight high"] == "2026-12-24T03:00" and when["Yesterday's low"] == "2026-12-23T14:00" and when["Yesterday's close"] == "2026-12-23T16:00"
     assert t == {"Overnight high": 110, "Overnight low": 95, "Asia high": 105, "Asia low": 99, "London high": 110, "London low": 99, "Midnight open": 102, "8:30 open": 98,
                  "Yesterday's high": 120, "Yesterday's low": 80, "Yesterday's close": 100}
     assert ds.traded_levels({}, DAY, datetime(2026, 12, 24, 9, tzinfo=ET)) == []
 
 
 def test_watch_merges_ranks_and_keeps_each_side():
-    w, up, dn = ds.watch([("Overnight high", 25100.0), ("London high", 25102.0), ("Overnight low", 24900.0), ("8:30 open", 24990.0)],
+    w, up, dn = ds.watch([("Overnight high", 25100.0, "a"), ("London high", 25102.0, "b"), ("Overnight low", 24900.0, "c"), ("8:30 open", 24990.0, "d")],
                          [{"name": "Call wall", "price": 25150.0, "strength": .9, "call": "RESPECT"}, {"name": "Far", "price": 27000.0, "strength": 1, "call": "CHOP"}], 25000.0, 300.0, "short")
     assert [x["price"] for x in w["above"]] == [25100.0, 25150.0] and w["above"][0]["names"] == ["Overnight high", "London high"]
     assert w["above"][0]["main"] and up["price"] == 25100.0 and dn["price"] == 24900.0
@@ -128,8 +131,10 @@ def test_regime_reads_trend_and_wildness():
     assert ds.regime(db, "QQQ", DAY, "long", m([.1, .2, .7]))["vol"] == 2 and ds.regime(db, "QQQ", DAY, "long", None) is None
 
 
-def test_companies_add_up_and_say_when_they_are_old():
-    from backend.services import companies
-    s = companies.summary("2026-12-24")
-    assert len(s["rows"]) == 10 and s["weight"] == pytest.approx(45.8, abs=.1) and s["sales_up"] == 9 and s["profit_up"] == 8 and s["read"] == "STRONG" and s["out_of_date"] == 0
-    assert companies.summary("2027-02-10")["out_of_date"] >= 6
+def test_nothing_on_screen_says_delayed():
+    from pathlib import Path
+    f = Path(__file__).resolve().parents[1] / "frontend"
+    for n in ("index.html", "app.js", "tv.js", "day.js", "quant.js", "extras.js", "more.js", "models.js", "playbook.js", "strat.js"):
+        assert "delayed" not in (f / n).read_text().lower(), n
+    c, db, now = simulated_day()
+    assert "delayed" not in c.get("/api/analytics/bias", params={"underlying": "_NDX"}).json()["data"]["cautions"].__str__()

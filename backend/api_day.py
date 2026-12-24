@@ -1,6 +1,7 @@
 """The Day sheet tab (services/day_sheet.py)."""
 from __future__ import annotations
 import json
+from datetime import date, datetime, timezone
 
 from fastapi import HTTPException
 
@@ -29,6 +30,8 @@ def register(app, h, q):
         ratio = c["ratio"] or 1.0
         out = {"meta": c["m"], "day": day.isoformat(), "live": live, "opens": iso(op), "early_close": market.early_close(day), "root": c["root"] if mapped else None,
                "unit": (c["root"] or "futures") if mapped else u.lstrip("_"), "spot": F(snap.spot), "options_day": c["day"].isoformat(), "rule": ds.RULE}
+        quote = json.loads(h.db.get_meta("nq_quote") or "null") if c["root"] == "NQ" and mapped else None
+        out["times"] = {"options": c["m"]["source_timestamp"], "made": iso(now), "nq": iso(datetime.fromtimestamp(quote["t"], timezone.utc)) if quote else c["m"].get("spot_timestamp") or c["m"]["source_timestamp"]}
         # the high and low of the day, from the real open once there is one
         opened = live and same and c["open"] is not None
         base = c["open"] if opened else snap.spot
@@ -48,10 +51,11 @@ def register(app, h, q):
         state = lm["regime"]["state"]
         bars = json.loads(h.db.get_meta("nq_5m") or "{}") if c["root"] == "NQ" and mapped else {}
         traded = ds.traded_levels(bars, day, now)
-        opts = [{"name": l["label"].split(" / ")[0], "price": F(l["value"]), "strength": min(1.0, max(0.0, l["strength"])), "call": l["call"]} for l in lm["levels"]]
+        opt_at = c["m"]["source_timestamp"]
+        opts = [{"name": l["label"].split(" / ")[0], "price": F(l["value"]), "strength": min(1.0, max(0.0, l["strength"])), "call": l["call"], "at": opt_at} for l in lm["levels"]]
         w, up, dn = ds.watch(traded, opts, F(snap.spot), S, state)
-        pick = lambda x: {i: x[i] for i in ("price", "names", "call", "main", "traded")}
-        tr = dict(traded)
+        pick = lambda x: {i: x[i] for i in ("price", "names", "call", "main", "traded", "at")}
+        tr = {n: p for n, p, _t in traded}
         # the side, and what changes it
         z = c["z"]
         flip = z.get("flip") if z.get("available") else None
@@ -97,6 +101,8 @@ def register(app, h, q):
         except (ValueError, IndexError):
             m = None
         out["regime"] = ds.regime(h.db, u, day, state, m)
-        out["companies"] = companies.summary(day.isoformat()) if c["root"] == "NQ" else None
+        if out["regime"]:
+            out["regime"]["at"] = iso(market.session(date.fromisoformat(out["regime"]["last"]))[1]) if market.session(date.fromisoformat(out["regime"]["last"])) else None
+        out["companies"] = companies.summary(h.db) if c["root"] == "NQ" else None
         out["events"] = [{"name": e["name"], "time": e.get("time"), "importance": e.get("importance")} for e in ev]
         return out

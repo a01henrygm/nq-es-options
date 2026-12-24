@@ -345,7 +345,7 @@ def build_pine(title, short, sections, head_rows, source, units, made_at, cone=N
     o += ['// HOW TO READ IT: every line is a level from Q DATA. Hover a label for why it is there. The shaded STACK ZONES are estimated',
           '// on your chart wherever several of the levels you have switched on sit close together: more different reasons in one place',
           '// means price is more likely to react there. Everything (what shows, colors, styles, widths, zone rules, labels, tables) is in Settings.',
-          '// Levels are estimates from delayed options data. Context, not signals.', '',
+          '// Levels are estimates from options data. Context, not signals.', '',
           '// ---- the levels (baked in; each list is built by small functions so the main script stays short) ----']
     o += _arr("lvP", "float", [_num(x["price"]) for x in lv])
     o += _arr("lvLo", "float", [_num(x["low"]) if zone(x) else "0.0" for x in lv])        # zone bottom (0 = a single line)

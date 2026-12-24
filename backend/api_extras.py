@@ -61,7 +61,7 @@ def register(app, h):
             intraday[n] = pts
         return {"available": True, **a, "history": hist, "intraday": intraday, "status": x.status_view(),
                 "context": {"ndx": ndx, "spx": spx, "nq_ratio": nqr, "es_ratio": esr},
-                "note": "Cboe's free index values, about 15 minutes delayed. Outside market hours they show the last close."}
+                "note": "Cboe's index values at the times shown. Outside market hours they show the last close."}
 
     # ---- earnings ------------------------------------------------------------------------------------------------------------
     def overrides():
@@ -188,7 +188,7 @@ def register(app, h):
         cap = mags[int(len(mags) * 0.98)] if mags else 1
         return {"available": True, **base, "source": source, "times": [t_ for t_, _ in frames], "strikes": ks, "z": zz, "zc": zc, "zp": zp, "cap": cap,
                 "price": price, "lines": lines, "futures_ratio": ratio, "futures_root": root, "ratio_from": how,
-                "note": ("Each column is the last stored snapshot of its interval (options data about 15 minutes delayed). "
+                "note": ("Each column is the last stored snapshot of its interval (at the time of the options data). "
                          + ("Rebuilt from the full option chains still stored for this day. " if source == "rebuilt" else ""))}
 
     # ---- session replay ------------------------------------------------------------------------------------------------------
@@ -236,5 +236,5 @@ def register(app, h):
             pass
         return {"available": True, "underlying": u, "day": d.isoformat(), "days": days, "scope": scope, **out,
                 "futures_ratio": ratio, "futures_root": root,
-                "note": "Each frame is one stored snapshot (about every 2 minutes while the data changes, about 15 minutes delayed). "
+                "note": "Each frame is one stored snapshot (about every 2 minutes while the data changes). "
                         "Lines show the last known value at that moment. Futures prices use today's index-to-futures conversion, so older days are approximate."}

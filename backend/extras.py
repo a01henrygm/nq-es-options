@@ -140,6 +140,16 @@ class Extras:
         except Exception as e:
             self._mark("members", False, str(e))
         self.refresh_daily()
+        self.refresh_companies()
+
+    def refresh_companies(self):
+        """The last reports of QQQ's biggest companies, made from SEC filings (phone/companies_job.py)."""
+        from .services import companies
+        try:
+            if not companies.save(self.db, self._fetch(companies.URL, {"User-Agent": "Q DATA"}, kind="text")):
+                log.warning("company reports: the file was not usable")
+        except Exception as e:
+            log.warning("company reports: %s", e)
 
     def refresh_daily(self):
         """Past QQQ and SPY sessions for the GARCH levels (once a day, with the member list)."""
