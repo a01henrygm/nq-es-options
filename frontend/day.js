@@ -29,7 +29,7 @@ function dyDial(c) {
   const arc = (a, b, col, on) => { const [x1, y1] = at(a, r), [x2, y2] = at(b, r); return `<path d="M${x1} ${y1}A${r} ${r} 0 0 1 ${x2} ${y2}" fill="none" stroke="${col}" stroke-width="22" opacity="${on ? 1 : .28}"/>`; };
   const [nx, ny] = at(c.score * .94, r - 20), S_ = c.side;
   const head = (x, art, col, on) => `<g transform="translate(${x} 62) scale(.86)" fill="${col}" opacity="${on ? 1 : .3}">${art}</g>`;
-  return dySvg(W, 236, arc(-4, -1.55, DYR, S_ === "BEAR") + arc(-1.45, 1.45, DYN, S_ === "NONE") + arc(1.55, 4, DYG, S_ === "BULL") + head(34, DYBEAR, DYR, S_ === "BEAR") + head(326, DYBULL, DYG, S_ === "BULL")
+  return dySvg(W, 236, arc(-4, -.65, DYR, S_ === "BEAR") + arc(-.55, .55, DYN, S_ === "NONE") + arc(.65, 4, DYG, S_ === "BULL") + head(34, DYBEAR, DYR, S_ === "BEAR") + head(326, DYBULL, DYG, S_ === "BULL")
     + dyL(cx, cy, nx, ny, "#fff", 4) + `<circle cx="${cx}" cy="${cy}" r="8" fill="#fff"/>`
     + dyT(cx, 224, S_ === "NONE" ? "NO SIDE YET" : S_, { a: "middle", s: 38, b: 1, c: S_ === "BULL" ? DYG : S_ === "BEAR" ? DYR : "#E6E6E6" }), `Bull or bear dial: ${S_}`);
 }

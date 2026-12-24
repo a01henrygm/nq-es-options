@@ -5,7 +5,7 @@ Side: four votes, each up, down or none.
   Options      the Bias page's score (room to the walls, put/call volume, skew, term structure)
   Dealers      the hedging that time decay forces into the close: buying is up, selling is down
   Overnight    NQ against yesterday's close and the midnight open: both have to agree
-BULL or BEAR needs two votes more than the other side, otherwise there is no side yet. Long gamma makes it a range day, short gamma a trend day.
+The side with more votes is the call: one ahead is weak, two fair, three good, four strong. A tie is no side yet. Long gamma makes it a range day, short gamma a trend day.
 
 Lines: the bull line is the strongest watch level above price, the bear line the strongest one below, each at least a fifth of the day's forecast away. The side and both lines lock at 9:30.
 
@@ -154,7 +154,7 @@ def side_of(flip, spot, options_score, drift, close=None, midnight=None, now=Non
     o = s.pop() if len(s) == 1 else 0
     v.append(("Overnight", o, ["Trading lower", "Mixed" if refs else "No NQ data yet", "Trading higher"][o + 1]))
     t = sum(x[1] for x in v)
-    return {"side": "BULL" if t >= 2 else "BEAR" if t <= -2 else "NONE", "score": t, "strength": {4: "Strong", 3: "Good", 2: "Slight"}.get(abs(t), "None"),
+    return {"side": "BULL" if t > 0 else "BEAR" if t < 0 else "NONE", "score": t, "strength": {4: "Strong", 3: "Good", 2: "Fair", 1: "Weak"}.get(abs(t), "None"),
             "votes": [{"name": n, "vote": x, "why": w} for n, x, w in v]}
 
 

@@ -61,10 +61,10 @@ def test_watch_merges_ranks_and_keeps_each_side():
     assert w["above"][0]["call"] == "BREAK" and w["above"][1]["call"] == "HOLD"
 
 
-def test_side_needs_two_votes_and_overnight_needs_agreement():
+def test_side_strength_ties_and_overnight_needs_agreement():
     f = lambda *a, **k: ds.side_of(*a, **k)
     assert f(99, 100, 2, -1e9, 90, 91, 100, 10)["side"] == "BULL" and f(99, 100, 2, -1e9, 90, 91, 100, 10)["strength"] == "Strong"
-    assert f(101, 100, -1, 1e9)["side"] == "BEAR" and f(99, 100, 0, 0)["side"] == "NONE"
+    assert f(101, 100, -1, 1e9)["side"] == "BEAR" and f(99, 100, 0, 0)["side"] == "BULL" and f(99, 100, 0, 0)["strength"] == "Weak" and f(99, 100, -1, 0)["side"] == "NONE"
     assert f(None, 100, 0, None, 90, 110, 100, 10)["votes"][3]["vote"] == 0
 
 
