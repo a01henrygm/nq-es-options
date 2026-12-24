@@ -1,4 +1,5 @@
 """The Quant lab, the HOD / LOD tab and the HOD / LOD indicator. Synthetic data only (TEST DATA)."""
+from pathlib import Path
 import math
 import random
 import re
@@ -154,3 +155,10 @@ def test_already_in_rises_as_price_leaves_the_extreme():
     assert far["high"] > 0.99 and far["low"] < 0.5 and far["likely_first"] == "high"
     assert qt.already_in(1010.0, 990.0, 1000.0, 10.0)["high"] < qt.already_in(1010.0, 990.0, 1000.0, 2.0)["high"]   # less time left, higher
     assert qt.already_in(None, None, 1000.0, 5.0) is None
+
+
+def test_monte_carlo_high_and_low_use_new_paths_each_day():
+    a, b, again = (qt.monte_carlo(1000.0, 30.0, 5.0, seed=date(2026, 12, d).toordinal()) for d in (23, 24, 24))
+    assert a["hod"] != b["hod"] and a["lod"] != b["lod"] and b["hod"] == again["hod"]
+    src = (Path(__file__).resolve().parents[1] / "backend" / "api_quant.py").read_text()
+    assert 'lo=c["lo"], seed=c["day"].toordinal())' in src

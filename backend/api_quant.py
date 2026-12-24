@@ -201,7 +201,7 @@ def register(app, h):
         pull = model == "pull" or (model == "auto" and pb["state"] == "long" and mr.get("significant"))
         hl = mr.get("half_life_minutes") if pull and mr.get("available") else None
         mc = qt.monte_carlo(snap.spot, c["sig_rem"], stop_idx, minutes_left=c["mins_left"], half_life_minutes=hl, mean=mr.get("mean") if hl else None,
-                            hi=c["hi"], lo=c["lo"]) if c["mins_left"] > 0 else {"available": False, "reason": "The regular session has closed. The Monte Carlo runs to the 16:00 ET close."}
+                            hi=c["hi"], lo=c["lo"], seed=c["day"].toordinal()) if c["mins_left"] > 0 else {"available": False, "reason": "The regular session has closed. The Monte Carlo runs to the 16:00 ET close."}
         if pull and not hl and mc.get("available"):
             mc["note"] += " A pull to the average was asked for, but no significant half life was measured, so paths are a plain random walk."
         if mc.get("available"):

@@ -33,6 +33,12 @@ Symbols differ by source: Cboe uses `_NDX` and `_SPX`; Massive uses `QQQ` and `S
 index options). Set them with `CBOE_UNDERLYINGS` and `MASSIVE_UNDERLYINGS` in `.env`. Futures prices and the basis you type
 on the Levels tab are shared by both sources.
 
+## New in 1.49.1
+
+- **Daily report opens on the iPhone after 9:30 again.** iPhones write times differently from Chrome, and the parts that start at the open could not read them.
+- **Monte Carlo HOD / LOD** draws a new set of simulated paths every day. It used the same set every day before. Within one day the set stays the same, so the
+  levels move only with price, volatility and the time left.
+
 ## New in 1.49.0
 
 - **Daily report** now holds every report in the app, sorted into sections, each with a picture or table and what it means: the plan, levels and playbook,

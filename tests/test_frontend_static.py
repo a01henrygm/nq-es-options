@@ -79,3 +79,8 @@ def test_the_report_holds_every_report_in_black_and_white():
     for h in re.findall(r"#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})\b", js):
         p = [h[i:i + 2] for i in (0, 2, 4)] if len(h) == 6 else list(h)
         assert len({x.lower() for x in p}) == 1, h
+
+
+def test_the_report_never_cuts_a_date_and_time_apart():
+    """iPhones write "Dec 24 at 9:36 AM", Chrome "Dec 24, 9:36 AM"."""
+    assert not re.search(r"stamp\([^)]*\)\.split", "".join(p.read_text() for p in FRONT.glob("*.js")))

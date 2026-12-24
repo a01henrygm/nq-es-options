@@ -64,6 +64,8 @@ const RPWHY = [[/^More room up/, "Price is nearer the put wall than the call wal
   [/^Above the .* call wall/, "Dealers have to buy as price rises past it."], [/^Below the .* put wall/, "Dealers have to sell as price falls past it."], [/^Put-heavy/, "More puts than calls are trading, which is defensive."], [/^Call-heavy/, "More calls than puts are trading."],
   [/flow tilted to calls/, "Calls led the last hour of trading."], [/flow tilted to puts/, "Puts led the last hour of trading."], [/^Puts added/, "New downside positions were opened overnight."], [/^Calls added/, "New upside positions were opened overnight."],
   [/^Volatility term/, "How near-term volatility is priced against later volatility."], [/^Skew/, "How much more puts cost than calls, against last session."], [/^Already moved/, "The day has used up what options priced for it."]];
+// just the time of day, asked for by itself: iPhones write "Dec 24 at 9:36 AM" where Chrome writes "Dec 24, 9:36 AM", so a date and time is never cut apart
+const rpHour = t => new Date(t).toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" });
 const RPDO = { RESPECT: "Hold", CHOP: "Chop", DISRESPECT: "Break" };
 const RPTERMS = [["GEX (gamma exposure)", "how much dealers must buy or sell when price moves 1%. Positive slows price down, negative speeds it up."], ["Gamma flip", "the price where dealer gamma changes from positive to negative. Calmer above it, faster below it."],
   ["Call wall", "the price with the most call gamma. It often acts as a ceiling."], ["Put wall", "the price with the most put gamma. It often acts as a floor, and a break of it can run."], ["0DTE", "options that expire today. They matter most for moves inside the day."],
@@ -145,7 +147,7 @@ function rpSections(j, d) {
   const im = d.imap && d.imap.available && d.imap.times.length > 1 ? d.imap : null; let igrid = null;
   if (im) {
     const ix = im.strikes.map((v, i) => [v, i]).sort((x, y) => Math.abs(x[0] - sp) - Math.abs(y[0] - sp)).slice(0, 19).sort((x, y) => y[0] - x[0]), mx = Math.max(...ix.flatMap(([, i]) => im.z[i].map(v => Math.abs(v || 0)))) || 1, nw = ix.findIndex(([v]) => v < sp);
-    igrid = rpGrid(ix.map(([v]) => P0(v)), im.times.map(t => stamp(t).split(", ")[1].replace(/ [AP]M ET/, "")), ix.map(([, i]) => im.z[i].map(v => v == null ? null : Math.sign(v) * Math.sqrt(Math.abs(v) / mx))), { now: nw < 0 ? null : nw, label: "Dealer gamma through the day" });
+    igrid = rpGrid(ix.map(([v]) => P0(v)), im.times.map(t => rpHour(t).replace(/\s[AP]M/, "")), ix.map(([, i]) => im.z[i].map(v => v == null ? null : Math.sign(v) * Math.sqrt(Math.abs(v) / mx))), { now: nw < 0 ? null : nw, label: "Dealer gamma through the day" });
   }
   need(im, "GEX through the day", "needs two half hours of today's data"); need(gx.length, "Gamma by strike", "no options data yet");
   sec("How dealers are positioned", [
@@ -197,7 +199,7 @@ function rpSections(j, d) {
     vx ? { t: `VIX family: ${vx.regime.label.toLowerCase()}`, at: at("Cboe", (vx.rows.find(r => r.name === "VIX") || vx.rows[0] || {}).time), tb: { h: ["Index", "Now", "Change", "1-year rank"], w: [.28, .22, .24, .26], r: vx.rows.map(r => [r.name, fmt(r.value, 2), (r.change > 0 ? "+" : "") + fmt(r.change, 2), r.pct_1y == null ? "-" : pc(r.pct_1y)]), bold: 0 }, l: vx.flags.slice(0, 3).map(f => [f.text]), ex: "VIX1D is today, VIX is 30 days, VXN is the Nasdaq's own and VVIX is how jumpy VIX is. Rank is where it sits in the last year: 90% is unusually high." } : null,
   ]);
 
-  const se = d.session && d.session.open && d.session.price.length > 2 ? d.session : null, mins = t => (new Date(t) - new Date(se.open.t)) / 60000, hr = t => stamp(t).split(", ")[1].replace(" ET", ""), touched = x => x && x.available ? x.touches : [];
+  const se = d.session && d.session.open && d.session.price.length > 2 ? d.session : null, mins = t => (new Date(t) - new Date(se.open.t)) / 60000, hr = rpHour, touched = x => x && x.available ? x.touches : [];
   const tbl = x => ({ h: ["Time", "Level", "Result"], w: [.24, .52, .24], r: touched(x).slice(-8).map(y => [hr(y.time), y.label.split(" / ").slice(0, 2).join(", "), y.result.replace(/^./, m => m.toUpperCase())]) });
   need(se, "Today's session", "starts after the 9:30 open");
   if (se) {
