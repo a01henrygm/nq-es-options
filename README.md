@@ -33,6 +33,12 @@ Symbols differ by source: Cboe uses `_NDX` and `_SPX`; Massive uses `QQQ` and `S
 index options). Set them with `CBOE_UNDERLYINGS` and `MASSIVE_UNDERLYINGS` in `.env`. Futures prices and the basis you type
 on the Levels tab are shared by both sources.
 
+## New in 1.50.1
+
+- **Vol surface** is one smooth sheet with no holes. Prices and dates without a quote are filled in from the quotes around them, and tapping a point says so.
+  Drawing only: no level uses the filled parts.
+- **Early closes:** options that expire on a 1:00 PM close now count down to 1:00 PM everywhere (implied volatility, greeks, expected move, charm, the session cone), not 4:00 PM.
+
 ## New in 1.50.0
 
 - **The plan locks before the open.** The first time the Day sheet or Daily report is opened with fresh data after 8:35 AM ET, the side, both lines, the levels to watch,

@@ -228,3 +228,13 @@ def test_strike_expiry_matrix_skips_inactive_strikes_and_blank_cells():
     assert m["strikes"] == [495.0] and m["z"] == [[7.0]]
     assert an.strike_expiry_matrix(cons, NOW, "volume", "call", 500.0, 0.1)["z"] == [[None]]               # puts-only strike has no call volume
     assert an.strike_expiry_matrix([], NOW)["strikes"] == []
+
+
+def test_options_expiring_on_an_early_close_stop_at_one():
+    from datetime import date, datetime
+    from backend.models import OptionContract, expiry_cutoff
+    from backend.timeutil import ET
+    eve, now = date(2026, 12, 24), datetime(2026, 12, 24, 10, 0, tzinfo=ET)
+    assert an.year_fraction(eve, now) * 365.25 * 24 == pytest.approx(3)
+    assert an.year_fraction(eve, now.replace(hour=13)) == 0
+    assert an.year_fraction(date(2026, 12, 28), datetime(2026, 12, 28, 10, 0, tzinfo=ET)) * 365.25 * 24 == pytest.approx(6)

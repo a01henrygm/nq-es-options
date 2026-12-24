@@ -19,7 +19,7 @@ import math
 from collections import defaultdict
 from datetime import datetime, time, timedelta
 
-from . import analytics as an
+from . import analytics as an, market
 from ..timeutil import ET
 
 MIN_T = 0.5 / (365.25 * 24)          # half an hour: below this the greeks of same-day options blow up, so time is floored here
@@ -73,7 +73,8 @@ def greek_exposure(contracts, spot, now, convention="standard"):
     sgn = an.SIGNS[convention]
     by = defaultdict(lambda: {"charm": 0.0, "vanna": 0.0, "dex": 0.0})
     n, drift = 0, 0.0
-    close = datetime.combine(now.astimezone(ET).date(), time(16, 0), tzinfo=ET)
+    today = now.astimezone(ET).date()
+    close = datetime.combine(today, market.close_time(today), tzinfo=ET)
     left = max(0.0, (close - now).total_seconds()) / (365.25 * 86400)
     for c, iv, T in _usable(contracts, now):
         n += 1
@@ -97,7 +98,7 @@ def greek_exposure(contracts, spot, now, convention="standard"):
     elif left <= 0:
         drift_note = "The regular session is over, so there is no drift left today."
     else:
-        drift_note = (f"If price and IV stayed where they are, dealer delta would change by this much by 16:00 ET from time passing alone. "
+        drift_note = (f"If price and IV stayed where they are, dealer delta would change by this much by {close:%H:%M} ET from time passing alone. "
                       f"{'Positive: dealers would need to SELL that amount to stay hedged.' if drift > 0 else 'Negative: dealers would need to BUY that amount to stay hedged.'}")
     return {"strikes": strikes, "totals": tot, "contracts_used": n, "convention": convention,
             "drift_to_close": drift if left > 0 else 0.0, "drift_note": drift_note, "hours_to_close": left * 365.25 * 24,

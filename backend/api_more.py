@@ -12,7 +12,7 @@ from pydantic import BaseModel
 
 from .config import DATA
 from .services import analytics as an
-from .services import intraday as idy
+from .services import intraday as idy, market
 from .services.importance import short_tag
 from .services.narrative import build_case
 from .timeutil import ET, UTC, iso, parse_ts, to_et
@@ -200,7 +200,7 @@ def register(app, h):
         gmap = idy.gex_time_matrix([(r["t"], r["detail"] or []) for r in prof])
         px = day_prices(u, d)
         op = datetime.combine(d, dtime(9, 30), ET)
-        cl = datetime.combine(d, dtime(16, 0), ET)
+        cl = datetime.combine(d, market.close_time(d), ET)
         rth = [p for p in px if p["t"] >= iso(op)]
         if rth and rth[0]["t"] > iso(op + timedelta(minutes=30)):
             rth = []                                         # no price near the open (app started late that day): no honest cone

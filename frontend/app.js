@@ -18,6 +18,39 @@ const TABICON = { vix: "implied_volatility", earnings: "calendar", replay: "live
 const RB = [[128, 0, 255], [47, 139, 245], [27, 224, 214], [127, 233, 122], [255, 211, 77], [255, 122, 46], [255, 0, 0]];
 const RCS = RB.map((c, i) => [i / 6, `rgb(${c})`]);
 function rgbAt(t) { t = Math.max(0, Math.min(1, t)) * 6; const i = Math.min(5, Math.floor(t)), u = t - i; return "rgb(" + RB[i].map((v, j) => Math.round(v + (RB[i + 1][j] - v) * u)).join(",") + ")"; }
+// The vol surface without holes or steps, for drawing only (levels never use it). Each expiry is smoothed over nearby strikes, a price and date with no quote
+// is blended from the quoted ones around it (every empty cell settles at the average of its neighbours), then the sheet is redrawn on an even grid.
+function smoothSurface(ks, ts, Z, nx = 90, ny = 56) {
+  const nr = ts.length, k0 = ks[0], dk = (ks[ks.length - 1] - k0) / (nx - 1), x = Array.from({ length: nx }, (_, i) => k0 + i * dk);
+  const g = [], fix = [];
+  Z.forEach(row => {
+    const pts = ks.map((k, i) => [k, row[i]]).filter(p => p[1] != null), a = pts[0][0], b = pts[pts.length - 1][0], h = Math.max(dk * 1.1, (b - a) / 45);
+    fix.push(x.map(k => k >= a - dk / 2 && k <= b + dk / 2));
+    g.push(x.map((k, i) => {
+      if (!fix[fix.length - 1][i]) return null;
+      let s0 = 0, s1 = 0, s2 = 0, t0 = 0, t1 = 0;                                   // a local straight line, so the ends are not flattened
+      pts.forEach(([q, v]) => { const d = q - k, w = Math.exp(-d * d / (2 * h * h)); s0 += w; s1 += w * d; s2 += w * d * d; t0 += w * v; t1 += w * d * v; });
+      const den = s0 * s2 - s1 * s1, v = den > 1e-9 * s0 * s0 * h * h ? (s2 * t0 - s1 * t1) / den : t0 / s0;
+      return Math.max(Math.min(...pts.map(p => p[1])), Math.min(Math.max(...pts.map(p => p[1])), v));
+    }));
+  });
+  const T = (ts[nr - 1] - ts[0]) || 1;
+  g.forEach((row, r) => { row.forEach((v, i) => { if (v == null) { let n = 1; while (row[i - n] == null && row[i + n] == null) n++; row[i] = row[i - n] ?? row[i + n]; } }); });      // a start: the nearest quote
+  const wx = 1 / (1 / nx) ** 2, up = ts.map((t, r) => r ? 1 / (((t - ts[r - 1]) / T) || .001) : 0);
+  for (let n = 0, most = 1; n < 1500 && most > .004; n++) {
+    most = 0;
+    for (let r = 0; r < nr; r++) { const span = (((ts[Math.min(nr - 1, r + 1)] - ts[Math.max(0, r - 1)]) / T) / 2) || .001, a = up[r] / span, b = r < nr - 1 ? up[r + 1] / span : 0;
+      for (let i = 0; i < nx; i++) { if (fix[r][i]) continue;
+        const l = i ? wx : 0, q = i < nx - 1 ? wx : 0, v = ((l ? g[r][i - 1] * l : 0) + (q ? g[r][i + 1] * q : 0) + (a ? g[r - 1][i] * a : 0) + (b ? g[r + 1][i] * b : 0)) / (l + q + a + b), d = 1.6 * (v - g[r][i]);
+        g[r][i] += d; most = Math.max(most, Math.abs(d)); } }
+  }
+  const y = Array.from({ length: ny }, (_, i) => ts[0] + T * i / (ny - 1)), kern = [.06, .24, .4, .24, .06];
+  const blur = (a, on) => a.map((row, r) => row.map((_, i) => { let v = 0; kern.forEach((w, n) => { const o = n - 2; v += w * (on ? a[r][Math.max(0, Math.min(nx - 1, i + o))] : a[Math.max(0, Math.min(a.length - 1, r + o))][i]); }); return v; }));
+  let e = y.map(t => { let r = 0; while (r < nr - 2 && ts[r + 1] < t) r++; const f = (t - ts[r]) / ((ts[r + 1] - ts[r]) || 1); return x.map((_, i) => g[r][i] + (g[r + 1][i] - g[r][i]) * f); });
+  const real = y.map(t => { let r = 0; while (r < nr - 2 && ts[r + 1] < t) r++; return x.map((_, i) => fix[r][i] && fix[r + 1][i]); });
+  e = blur(blur(blur(blur(e, 1), 0), 1), 0);
+  return { x, y, z: e, real, rows: blur(g, 1), rowReal: fix };
+}
 const pickIdx = (n, m) => n <= m ? [...Array(n).keys()] : [...new Set([...Array(m).keys()].map(i => Math.round(i * (n - 1) / (m - 1))))];
 const cleanNote = c => `Cleaning: ${esc(c.method)} Used ${fmt(c.stats.used)} contracts; dropped ${fmt(c.stats.zero_bid)} with zero bid, ${fmt(c.stats.wide_spread)} with wide spreads, ${fmt(c.stats.no_iv)} without IV, ${fmt(c.stats.bad_iv)} with out-of-range IV, ${fmt(c.stats.itm_skipped)} in-the-money.`;
 const S = { u: null, tab: "home", busy: false, hmf: "volume", hms: "total", hmw: "0.04", hma: "all", hmx: "8", ivx: "strike", ivotm: true, ivsm: true, svx: "strike", svview: "both", svotm: true, cats: new Set(["gex0_call_wall", "gex0_put_wall", "gex0_flip", "gamma_flip", "gex_concentration", "open_interest", "volume", "expected_move", "custom", "oi_by_expiry", "volume_by_expiry", "oi_mid", "volume_mid", "gex_call_zone", "gex_put_zone", "gex_pos_zone", "gex_neg_zone", "oi_call_zone", "oi_put_zone", "volume_call_zone", "volume_put_zone", "expected_move_ext", "charm_sell_zone", "charm_buy_zone", "vanna_pos_zone", "vanna_neg_zone", "dex_pos_zone", "dex_neg_zone", "new_call_zone", "new_put_zone", "iv_vega_wall", "iv_spike", "iv_skew_flip"]), lvtop: 2, lvexp: 3, lvmid: 2, lvmov: 3, lvkey: 10, lvnear: 0, lvq: "", lvqc: { gex: 8, oi: 2, vol: 1, move: 2, charm: 2, vanna: 2, dex: 1, new: 2, iv: 4 }, qstop: null, qmodel: "auto", lmcall: "ALL", lmnear: true, smk: 3, smt: 0.05, hday: "", hmet: "total_net_gex", zoom: 1, det: {}, touch: 0 };
@@ -576,22 +609,21 @@ const R = {
     else {
       const wantHeat = S.svview !== "3d", want3d = S.svview !== "heat";
       $("view").innerHTML = panel(`Volatility surface, ${S.u}`, m, ctl + (want3d ? `<div id="c1" class="chart svol" style="height:560px"></div>` : "") + (wantHeat ? `<div id="c2" class="chart svol" style="height:520px"></div>` : "") +
-        `<p class="dim"><b>${d.expiries.length} expirations, ${fmt(d.strikes.length, 0)} strikes</b>, ${fmt(d.strikes[0], 0)} to ${fmt(d.strikes[d.strikes.length - 1], 0)}, out to ${fmt(d.dte[d.dte.length - 1], 0)} days. ${esc(d.note)} Colors run from low IV (purple) to high IV (red). The walls show the IV term structure at five strikes (left) and the skew at five expiries (back). ${cleanNote(j.cleaning)}</p>`);
-      const sp = m.spot, X = S.svx === "strike" ? d.strikes : d.strikes.map(k => k / sp), Z = d.z, all = Z.flat().filter(v => v != null), lo = Math.min(...all), hi = Math.max(...all), nz = v => (v - lo) / ((hi - lo) || 1);
-      const narrow = innerWidth < 700, RT = d.dte.map(Math.sqrt), srt = all.slice().sort((a, b) => a - b), top = srt[Math.floor(srt.length * 0.98)];      // days on a square-root scale: near expiries keep their room
+        `<p class="dim"><b>${d.expiries.length} expirations, ${fmt(d.strikes.length, 0)} strikes</b>, ${fmt(d.strikes[0], 0)} to ${fmt(d.strikes[d.strikes.length - 1], 0)}, out to ${fmt(d.dte[d.dte.length - 1], 0)} days. Smoothed, with empty areas filled in from the quotes around them. Tap a point to see if it was quoted or filled in. Your levels do not use the filled parts. Colors run from low IV (purple) to high IV (red). The walls show the IV term structure at five strikes (left) and the skew at five expiries (back). ${cleanNote(j.cleaning)}</p>`);
+      const sp = m.spot, RT = d.dte.map(Math.sqrt), sm = smoothSurface(d.strikes, RT, d.z), X = S.svx === "strike" ? sm.x : sm.x.map(k => k / sp), Y = sm.y, Z = sm.z, all = Z.flat(), lo = Math.min(...all), hi = Math.max(...all), nz = v => (v - lo) / ((hi - lo) || 1);
+      const narrow = innerWidth < 700, tag = q => q ? "" : "<br>Filled in, no quote here", srt = all.slice().sort((a, b) => a - b), top = srt[Math.floor(srt.length * 0.98)];      // days on a square-root scale: near expiries keep their room
       const nzc = v => Math.min(1, (v - lo) / ((top - lo) || 1)), days = [1, 7, 30, 90, 180, 365].filter(x => x <= d.dte[d.dte.length - 1] * 1.05);
       if (want3d) {
-        const tr = [{ type: "surface", x: X, y: RT, z: Z, customdata: d.dte.map(t => X.map(() => t)), colorscale: RCS, cmin: lo, cmax: top, connectgaps: false, hovertemplate: "X %{x}<br>%{customdata:.1f} days<br>IV %{z:.2f}%<extra></extra>", showscale: !narrow, colorbar: { thickness: 14, len: .7, title: { text: "IV %" } } }];
-        pickIdx(X.length, 5).forEach(ki => { const y = [], z = []; RT.forEach((t, di) => { if (Z[di][ki] != null) { y.push(t); z.push(Z[di][ki]); } });
+        const tr = [{ type: "surface", x: X, y: Y, z: Z, customdata: Y.map(t => X.map(() => t * t)), text: sm.real.map(q => q.map(tag)), colorscale: RCS, cmin: lo, cmax: top, lighting: { ambient: .82, diffuse: .45, specular: .06, roughness: .9 }, hovertemplate: "X %{x}<br>%{customdata:.1f} days<br>IV %{z:.2f}%%{text}<extra></extra>", showscale: !narrow, colorbar: { thickness: 14, len: .7, title: { text: "IV %" } } }];
+        pickIdx(X.length, 5).forEach(ki => { const y = [], z = []; Y.forEach((t, di) => { y.push(t); z.push(Z[di][ki]); });
           if (z.length > 1) tr.push({ type: "scatter3d", mode: "lines", x: y.map(() => X[0]), y, z, line: { width: 4, color: rgbAt(nzc(z.reduce((a, b) => a + b, 0) / z.length)) }, hoverinfo: "skip", showlegend: false }); });
-        pickIdx(RT.length, 5).forEach(di => { const x = [], z = []; X.forEach((k, ki) => { if (Z[di][ki] != null) { x.push(k); z.push(Z[di][ki]); } });
-          if (z.length > 1) tr.push({ type: "scatter3d", mode: "lines", x, y: x.map(() => RT[RT.length - 1]), z, line: { width: 4, color: rgbAt(nzc(z.reduce((a, b) => a + b, 0) / z.length)) }, hoverinfo: "skip", showlegend: false }); });
+        pickIdx(Y.length, 5).forEach(di => { const x = [], z = []; X.forEach((k, ki) => { x.push(k); z.push(Z[di][ki]); });
+          if (z.length > 1) tr.push({ type: "scatter3d", mode: "lines", x, y: x.map(() => Y[Y.length - 1]), z, line: { width: 4, color: rgbAt(nzc(z.reduce((a, b) => a + b, 0) / z.length)) }, hoverinfo: "skip", showlegend: false }); });
         const ax = (t, o = {}) => ({ title: { text: t, font: { color: "#ddd", size: narrow ? 10 : 12 } }, tickfont: { size: narrow ? 9 : 11 }, color: "#ddd", gridcolor: "#3a3a3a", backgroundcolor: "#000", showbackground: true, ...o });
         plot("c1", tr, { paper_bgcolor: "#000", font: { color: "#ddd" }, margin: { l: 0, r: 0, t: 0, b: 0 }, scene: { xaxis: ax(S.svx === "strike" ? "Strike" : "Strike / spot"), yaxis: ax("Days", { tickvals: days.map(Math.sqrt), ticktext: days.map(String) }), zaxis: ax("IV %", { nticks: 5 }),
           aspectmode: "manual", aspectratio: narrow ? { x: 1.5, y: 1.5, z: .85 } : { x: 1.7, y: 1.5, z: .8 }, camera: { eye: narrow ? { x: 1.95, y: -2.3, z: 1.35 } : { x: 1.75, y: -2.05, z: 1.05 }, center: { x: 0, y: 0, z: -.12 } } } });
       }
-      const gap = X.length > 60 ? 0 : 1;
-      if (wantHeat) plot("c2", [{ type: "heatmap", x: X, y: d.expiries.map((e, i) => `${narrow ? e.slice(5) : e} (${fmt(d.dte[i], d.dte[i] < 10 ? 1 : 0)}d)`), z: Z, colorscale: RCS, zmin: lo, zmax: top, xgap: gap, ygap: gap, hovertemplate: "Strike/ratio %{x}<br>%{y}<br>IV %{z:.2f}%<extra></extra>", showscale: !narrow, colorbar: { thickness: 14, title: { text: "IV %" } } }],
+      if (wantHeat) plot("c2", [{ type: "heatmap", x: X, y: d.expiries.map((e, i) => `${narrow ? e.slice(5) : e} (${fmt(d.dte[i], d.dte[i] < 10 ? 1 : 0)}d)`), z: sm.rows, text: sm.rowReal.map(q => q.map(tag)), colorscale: RCS, zmin: lo, zmax: top, zsmooth: "best", hovertemplate: "Strike/ratio %{x}<br>%{y}<br>IV %{z:.2f}%%{text}<extra></extra>", showscale: !narrow, colorbar: { thickness: 14, title: { text: "IV %" } } }],
         LAY("IV heatmap (rows are expirations)", { shapes: [{ type: "line", xref: "x", yref: "paper", x0: S.svx === "strike" ? sp : 1, x1: S.svx === "strike" ? sp : 1, y0: 0, y1: 1, line: { color: "#fff", dash: "dot", width: 1.2 } }], xaxis: { title: S.svx === "strike" ? "Strike" : "Strike / spot", gridcolor: "#1E2840", tickformat: S.svx === "strike" ? ",d" : ".2f" }, yaxis: { type: "category", autorange: "reversed", gridcolor: "#1E2840", tickfont: { size: narrow ? 9 : 11 } }, margin: { l: narrow ? 84 : 150, r: narrow ? 8 : 20, t: 44, b: 48 } }));
     }
     $("svview").value = S.svview; $("svx").value = S.svx;

@@ -44,13 +44,14 @@ AM_SETTLED_ROOTS = {"SPX", "NDX", "RUT"}
 
 
 def expiry_cutoff(c: OptionContract) -> datetime:
-    """When a contract stops existing: 09:30 ET for AM-settled index roots (SPX, NDX, RUT), 16:00 ET otherwise (SPXW, NDXP, ETFs)."""
+    """When a contract stops existing: 09:30 ET for AM-settled index roots (SPX, NDX, RUT), 16:00 ET otherwise (SPXW, NDXP, ETFs), 13:00 on early closes."""
     import re
     from datetime import time
+    from .services.market import close_time
     from .timeutil import ET
     m = re.match(r"(?:O:)?([A-Z]+)\d", c.ticker or "")
     root = m.group(1) if m else ""
-    t = time(9, 30) if root in AM_SETTLED_ROOTS else time(16, 0)
+    t = time(9, 30) if root in AM_SETTLED_ROOTS else close_time(c.expiry)
     return datetime.combine(c.expiry, t, tzinfo=ET)
 
 

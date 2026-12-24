@@ -11,17 +11,18 @@ CONVENTIONS (stated on every API response):
     customers_long  the opposite                     -> calls -, puts +
     gross           no sign, magnitude only          -> calls +, puts +
 * Provider greeks are used when present. If gamma/delta is missing but implied volatility is available, a
-  Black-Scholes value is computed (r = 0, q = 0, expiry at 16:00 ET) and counted separately as "model".
+  Black-Scholes value is computed (r = 0, q = 0, expiry at 16:00 ET, 13:00 on early closes) and counted separately as "model".
 """
 from __future__ import annotations
 import math
 from bisect import bisect_left
 from collections import defaultdict
-from datetime import date, datetime, time
+from datetime import date, datetime
 from statistics import median
 
 from ..models import OptionContract
 from ..timeutil import ET
+from .market import close_time
 
 SIGNS = {
     "standard": {"C": 1, "P": -1},
@@ -35,7 +36,7 @@ def _Phi(x): return 0.5 * (1 + math.erf(x / math.sqrt(2)))
 
 
 def year_fraction(expiry: date, now: datetime) -> float:
-    close = datetime.combine(expiry, time(16, 0), tzinfo=ET)
+    close = datetime.combine(expiry, close_time(expiry), tzinfo=ET)
     return max((close - now).total_seconds(), 0.0) / (365.25 * 86400)
 
 

@@ -23,6 +23,9 @@ Written as conservative Pine v6; it has not been compiled by TradingView from he
 """
 from __future__ import annotations
 import re
+from datetime import date
+
+from . import market
 
 STYLES = {"solid": "Solid", "dashed": "Dashed", "dotted": "Dotted"}
 CALL_COLOR = {"RESPECT": "#00d65c", "CHOP": "#ffc400", "DISRESPECT": "#ff3b30"}
@@ -660,7 +663,7 @@ def build_pine(title, short, sections, head_rows, source, units, made_at, cone=N
         o += ['', '// ---- Session tab: the expected-move cone from the 9:30 open, widening with the square root of time (only on the day it was made) ----',
               f'coneOpen = {_num(cone["open"])}', f'coneMove = {_num(cone["move"])}',
               f'cOpenT  = timestamp("America/New_York", {int(cone["y"])}, {int(cone["m"])}, {int(cone["d"])}, 9, 30, 0)',
-              f'cCloseT = timestamp("America/New_York", {int(cone["y"])}, {int(cone["m"])}, {int(cone["d"])}, 16, 0, 0)',
+              f'cCloseT = timestamp("America/New_York", {int(cone["y"])}, {int(cone["m"])}, {int(cone["d"])}, {market.close_time(date(int(cone["y"]), int(cone["m"]), int(cone["d"]))).hour}, 0, 0)',
               f'inCone = t{sess} and showCone and time >= cOpenT and time <= cCloseT',
               'coneFrac = math.max(0.0, math.min(1.0, float(time - cOpenT) / float(cCloseT - cOpenT)))',
               'coneW = coneMove * math.sqrt(coneFrac)',

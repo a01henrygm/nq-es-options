@@ -5,6 +5,7 @@ trade on a different schedule and are NOT modeled here.
 """
 from __future__ import annotations
 from datetime import date, datetime, time, timedelta
+from functools import lru_cache
 
 from ..timeutil import ET
 
@@ -72,12 +73,17 @@ def early_close(d: date) -> bool:
     return d.month == 7 and d.day == 3 and d.weekday() < 4
 
 
+@lru_cache(maxsize=4096)
+def close_time(d: date) -> time:
+    """When that day's options stop: 1:00 PM on early closes, otherwise 4:00 PM."""
+    return time(13, 0) if early_close(d) else time(16, 0)
+
+
 def session(d: date):
     """Regular session (open, close) as aware ET datetimes, or None if closed all day."""
     if not is_trading_day(d):
         return None
-    close = time(13, 0) if early_close(d) else time(16, 0)
-    return datetime.combine(d, time(9, 30), tzinfo=ET), datetime.combine(d, close, tzinfo=ET)
+    return datetime.combine(d, time(9, 30), tzinfo=ET), datetime.combine(d, close_time(d), tzinfo=ET)
 
 
 def market_state(now: datetime) -> str:
