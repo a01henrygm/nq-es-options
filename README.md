@@ -35,6 +35,7 @@ on the Levels tab are shared by both sources.
 
 ## New in 1.48.0
 
+- The flag of Israel at the top of every page, with room beside it for a photo you choose. The photo stays on the device.
 - **Daily report** tab: the Day sheet as one PDF. The iPhone opens the share sheet (Save to Files); the computer saves it in Downloads.
 
 ## New in 1.47.0
