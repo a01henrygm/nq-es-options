@@ -220,3 +220,12 @@ def test_iv_walls_are_added_without_pushing_anything_out(eng):
     g = lambda q: call(eng, "/api/analytics/levels?underlying=QQQ&key=10" + q)[1]["zones"]
     a, b = g(""), g("&iv=6")
     assert [z["value"] for z in b if not z["category"].startswith("iv_")] == [z["value"] for z in a] and 0 < len(b) - len(a) <= 6
+
+
+def test_five_days_of_nq_feed_the_day_sheet_and_other_symbols_are_ignored(eng):
+    t = int(NOW.timestamp()) // 300 * 300
+    y = lambda sym: json.dumps({"chart": {"result": [{"meta": {"symbol": sym}, "timestamp": [t, t + 300], "indicators": {"quote": [{"open": [1, None], "high": [3, 2], "low": [1, 1], "close": [2, 2]}]}}]}})
+    eng.set_nq_days(y("ES=F"))
+    assert eng.db.get_meta("nq_5m") is None
+    eng.set_nq_days(y("NQ=F"))
+    assert json.loads(eng.db.get_meta("nq_5m")) == {str(t // 60): [1, 3, 1, 2]}

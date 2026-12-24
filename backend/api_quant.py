@@ -780,3 +780,5 @@ def register(app, h):
     register_models(app, h, SimpleNamespace(context=context))
     from .api_tabs import register as register_tabs
     register_tabs(app, h, SimpleNamespace(context=context, stack_map=stack_map, level_map=level_map, game_plan=game_plan, quant=quant))
+    from .api_day import register as register_day
+    register_day(app, h, SimpleNamespace(context=context, level_map=level_map, game_plan=game_plan))

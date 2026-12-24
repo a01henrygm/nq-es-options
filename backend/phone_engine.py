@@ -185,6 +185,16 @@ class PhoneEngine:
         self.db.set_meta("nq_quote", json.dumps({"price": float(meta["regularMarketPrice"]), "t": int(meta["regularMarketTime"])}))
         return self._pair(bars)
 
+    def set_nq_days(self, text: str) -> None:
+        """Five days of NQ in 5-minute bars, nights included: the real overnight, London, Asia and prior-day highs and lows for the Day sheet."""
+        r = json.loads(text)["chart"]["result"][0]
+        q = r["indicators"]["quote"][0]
+        if not str(r["meta"].get("symbol", "")).startswith("NQ"):
+            return
+        bars = {int(t) // 60: [o, h, lo, c] for t, o, h, lo, c in zip(r.get("timestamp") or [], q["open"], q["high"], q["low"], q["close"]) if None not in (o, h, lo, c)}
+        if bars:
+            self.db.set_meta("nq_5m", json.dumps(bars))
+
     def _pair(self, bars=None) -> bool:
         from statistics import median
         bars = bars if bars is not None else {int(k): v for k, v in json.loads(self.db.get_meta("nq_bars") or "{}").items()}

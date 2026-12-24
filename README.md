@@ -33,6 +33,14 @@ Symbols differ by source: Cboe uses `_NDX` and `_SPX`; Massive uses `QQQ` and `S
 index options). Set them with `CBOE_UNDERLYINGS` and `MASSIVE_UNDERLYINGS` in `.env`. Futures prices and the basis you type
 on the Levels tab are shared by both sources.
 
+## New in 1.46.0
+
+- **Day sheet**, next to the Pre-market sheet: one page in pictures. Bull or bear (four votes), the two prices that change it, the high and low of
+  the day at 80, 90, 95 and 100% of past days, the best Game plan setup with risk and reward in points, and the levels to watch at the New York open.
+  The side and lines lock at 9:30 and each call is scored against the real day. Early closes are allowed for. Rules: `backend/services/day_sheet.py`.
+- **Real overnight NQ levels on the iPhone app:** overnight, Asia, London, midnight, 8:30 and yesterday's regular session, from NQ's own 5-minute trades.
+  The computer app has no feed for these yet, so its sheet uses the option levels.
+
 ## New in 1.45.0
 
 - **iPhone app that works with the computer off.** Open https://a01henrygm.github.io/nq-es-options/ in Safari, tap Share, then Add to

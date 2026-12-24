@@ -49,7 +49,19 @@ async function pages(url, most = 40) {
 }
 // NQ futures as traded: Yahoo's chart of NQ=F, about ten minutes late. Yahoo does not answer web apps directly, so a free public relay passes it on.
 // It gets no keys. If it does not answer, the last real quote stays, with its time.
-let nqAt = 0;
+let nqAt = 0, nqDays = 0;
+const yahoo = async (q) => {
+  for (const host of ["query1", "query2"]) try {
+    const r = await fetch("https://proxy.cors.dev/https://" + host + ".finance.yahoo.com/v8/finance/chart/NQ%3DF?" + q, { signal: AbortSignal.timeout(15000) });
+    if (r.ok) return await r.text();
+  } catch (e) { /* the other host */ }
+  return null;
+};
+// the nights too, for the Day sheet's overnight levels: every ten minutes, and never in the way of the live quote
+const nights = async () => {
+  if (Date.now() - nqDays < 600000) return; nqDays = Date.now();
+  try { const t = await yahoo("range=5d&interval=5m"); if (!t) { nqDays = Date.now() - 480000; return; } await lock(() => eng.set_nq_days(t)); say("data", {}); } catch (e) { nqDays = Date.now() - 480000; }
+};
 const nq = async () => {
   if (Date.now() - nqAt < 55000) return; nqAt = Date.now();
   for (const host of ["query1", "query2"]) try {
@@ -65,7 +77,7 @@ const live = async () => { if (eng) say("live", { px: JSON.parse(await lock(() =
 let ticking = false;
 async function tick() {
   if (ticking || !keys || !visible) return; ticking = true;
-  try { await nq(); await live(); } catch (e) { /* next time */ } finally { ticking = false; }
+  try { await nq(); await live(); nights(); } catch (e) { /* next time */ } finally { ticking = false; }
 }
 async function refresh(force) {
   if (!keys) return;
