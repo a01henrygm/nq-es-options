@@ -2,6 +2,21 @@
 // Daily report: the Day sheet drawn on pages and saved as one PDF. Made on this device; nothing is uploaded.
 const RPW = 816, RPH = 1056, RPM = 30, RPG = 18, RPC = (RPW - 2 * RPM - RPG) / 2, RPF = 'Inter, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif';
 
+const RPFLAG = '<svg class="dy-svg" viewBox="0 0 220 160"><rect width="220" height="160" fill="#fff"/><path d="M0 15H220V40H0ZM0 120H220V145H0Z" fill="#0038b8"/><path d="M110 48L137.7 96H82.3ZM110 112L82.3 64H137.7Z" fill="none" stroke="#0038b8" stroke-width="5.5"/></svg>';
+// the photo beside the flag: chosen on this device and kept only here
+const RPKEY = "qdata.reportpic";
+const rpPhoto = () => new Promise(ok => { let s = null; try { s = localStorage.getItem(RPKEY); } catch (e) { /* storage is off */ } s = s || S.rpPic; if (!s) return ok(null); const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = s; });
+function rpPick(file) {
+  const url = URL.createObjectURL(file), i = new Image();
+  i.onload = () => {
+    const h = Math.min(400, i.naturalHeight), c = document.createElement("canvas"); c.height = h; c.width = Math.round(i.naturalWidth * h / i.naturalHeight);
+    c.getContext("2d").drawImage(i, 0, 0, c.width, c.height); URL.revokeObjectURL(url); S.rpPic = c.toDataURL("image/jpeg", .9);
+    try { localStorage.setItem(RPKEY, S.rpPic); } catch (e) { toast("The photo is in this report, but this device could not keep it for next time."); }
+    R.report();
+  };
+  i.onerror = () => { URL.revokeObjectURL(url); toast("That file is not a photo this device can open."); };
+  i.src = url;
+}
 function rpImage(svg, w) {
   const [, , vw, vh] = svg.match(/viewBox="([^"]+)"/)[1].split(" ").map(Number), h = w * vh / vw;
   const src = svg.replace('<svg class="dy-svg"', `<svg xmlns="http://www.w3.org/2000/svg" width="${w * 2}" height="${h * 2}" font-family='${RPF}'`);
@@ -28,11 +43,15 @@ function rpBlocks(j) {
 async function rpPages(j) {
   const cv = [], day = new Date(j.day + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
   let x, col;
+  const flag = await rpImage(RPFLAG, 72), pic = await rpPhoto(), fh = flag.h, pw = pic ? Math.min(110, pic.naturalWidth * fh / pic.naturalHeight) : 0;
   const text = (s, X, Y, size, o = {}) => { x.font = `${o.b ? 700 : 400} ${size}px ${RPF}`; x.fillStyle = o.c || "#fff"; x.textAlign = o.a || "left"; x.fillText(s, X, Y); };
   const wrap = (s, size, b, w) => { x.font = `${b ? 700 : 400} ${size}px ${RPF}`; const out = []; let cur = ""; for (const k of String(s).split(/\s+/)) { const n = cur ? cur + " " + k : k; if (x.measureText(n).width > w && cur) { out.push(cur); cur = k; } else cur = n; } if (cur) out.push(cur); return out; };
   const page = () => {
     const c = document.createElement("canvas"); c.width = RPW * 2; c.height = RPH * 2; x = c.getContext("2d"); x.scale(2, 2); x.fillStyle = "#000"; x.fillRect(0, 0, RPW, RPH); cv.push(c);
     text("Daily report", RPM, 48, 25, { b: 1 }); text(day, RPM, 68, 13, { c: "#aaa" }); text(`${j.unit} ${dyP(j.spot)}`, RPW - RPM, 48, 25, { b: 1, a: "right" }); text(stamp(j.times.nq), RPW - RPM, 68, 13, { c: "#aaa", a: "right" });
+    const fx = (RPW - flag.w - (pw ? pw + 8 : 0)) / 2;
+    x.drawImage(flag.i, fx, 18, flag.w, fh);
+    if (pic) { const sw = pw * pic.naturalHeight / fh; x.drawImage(pic, (pic.naturalWidth - sw) / 2, 0, sw, pic.naturalHeight, fx + flag.w + 8, 18, pw, fh); }
     x.fillStyle = "#fff"; x.fillRect(RPM, 80, RPW - 2 * RPM, 2); col = [96, 96];
     if (j.early_close && cv.length === 1) { text("Early close today at 1:00 PM ET. The day range is already shrunk for it.", RPM, 101, 13, { b: 1 }); col = [114, 114]; }
   };
@@ -86,9 +105,10 @@ Object.assign(R, {
     if (S.tab !== "report") return;
     const cv = await rpPages(j), blob = await rpPdf(cv), name = `${j.unit} daily report ${j.day}.pdf`;
     if (S.tab !== "report") return;
-    $("view").innerHTML = panel("Daily report", j.meta, `<div class="rp"><button class="go big" id="rp_dl">Download report</button>
+    $("view").innerHTML = panel("Daily report", j.meta, `<div class="rp"><button class="go big" id="rp_dl">Download report</button> <button id="rp_pic">${await rpPhoto() ? "Change" : "Add"} photo next to the flag</button><input id="rp_file" type="file" accept="image/*" hidden>
       <p class="hint">${esc(name)}, ${cv.length} page${cv.length > 1 ? "s" : ""}. Made ${stamp(j.times.made)}. ${j.live ? "" : "It updates until 9:30, so download it as close to the open as you can."}</p><div class="rp-pages"></div></div>`);
     cv.forEach((c, i) => { c.setAttribute("role", "img"); c.setAttribute("aria-label", `Page ${i + 1} of the report`); document.querySelector(".rp-pages").appendChild(c); });
+    $("rp_pic").onclick = () => $("rp_file").click(); $("rp_file").onchange = e => { if (e.target.files[0]) rpPick(e.target.files[0]); };
     $("rp_dl").onclick = () => rpSave(blob, name).catch(e => alert("Could not save the report: " + (e.message || e)));
   },
 });

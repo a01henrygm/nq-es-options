@@ -65,7 +65,6 @@ def test_iv_walls_are_asked_for_by_default():
     assert 'iv: S.cats.has("iv_vega_wall") ? 6 : 0' in JS and '"iv_vega_wall", "iv_spike", "iv_skew_flip"]), lvtop' in JS
 
 
-def test_flag_is_first_and_the_photo_stays_on_the_device():
-    js = (FRONT / "flag.js").read_text()
-    assert HTML.index('class="flagrow"') < HTML.index('class="topbar"') and 'src="flag.js"' in HTML
-    assert "localStorage" in js and "fetch(" not in js
+def test_the_report_has_the_flag_and_the_photo_is_never_sent():
+    js = (FRONT / "report.js").read_text()
+    assert "RPFLAG" in js and "localStorage" in js and js.count("fetch(") == 1 and "flagrow" not in HTML
