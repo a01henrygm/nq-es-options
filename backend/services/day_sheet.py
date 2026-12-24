@@ -158,6 +158,24 @@ def side_of(flip, spot, options_score, drift, close=None, midnight=None, now=Non
             "votes": [{"name": n, "vote": x, "why": w} for n, x, w in v]}
 
 
+def regime(db, underlying, day, gamma, m):
+    """Two questions quants ask first: which way is the trend, and how wild is it? Trend: the last close against its 50 and 200-day averages.
+    Wildness: the hidden Markov model on the Models tab (m = models.daily()). The 200-day needs 200 sessions."""
+    p = garch.PROXY.get(underlying)
+    cl = [r[2] for r in json.loads(db.get_meta(f"daily:{p}") or "[]") if r[0] < day.isoformat()] if p else []
+    if len(cl) < 200 or not m:
+        return None
+    a50, a200, last = sum(cl[-50:]) / 50, sum(cl[-200:]) / 200, cl[-1]
+    trend = "up" if last > a50 and last > a200 else "down" if last < a50 and last < a200 else "mixed"
+    g = m["regime"]
+    top = max(range(3), key=lambda i: g["now"][i])
+    say = {("up", 0): "Quiet uptrend. Dips tend to get bought.", ("up", 1): "Steady uptrend. Buy pullbacks, normal size.", ("up", 2): "Wild uptrend. Big swings both ways, trade smaller.",
+           ("mixed", 0): "Quiet and undecided. Expect ranges and slow breaks.", ("mixed", 1): "No clear trend. Trade level to level.", ("mixed", 2): "Wild with no trend. The hardest one: trade small.",
+           ("down", 0): "Slow downtrend. Rallies tend to fade.", ("down", 1): "Steady downtrend. Sell failed rallies.", ("down", 2): "Panic mode. Fast drops and sharp squeezes, trade small."}[(trend, top)]
+    return {"trend": trend, "vol": top, "names": g["names"], "odds": g["now"], "stay": g["stay"][top], "index": m["index"], "gamma": gamma, "say": say,
+            "gap50": last / a50 - 1, "gap200": last / a200 - 1, "last": m["last"]}
+
+
 def keep(db, u, day, now, made):
     """The sheet is redrawn until 9:30, then stays put. on_time: made before 10:00, so it can be scored."""
     key, iso, op = f"daycall:{u}", day.isoformat(), datetime.combine(day, time(9, 30), tzinfo=ET)

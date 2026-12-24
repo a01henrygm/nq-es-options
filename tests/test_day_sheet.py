@@ -108,12 +108,28 @@ def test_page_data():
     assert k["day"] == "2026-10-15" and not k["live"] and k["status"] is None
 
 
-def test_the_sheet_is_black_and_white_and_can_show_qqq():
+def test_the_sheet_is_black_and_white():
     from pathlib import Path
     import re
     f = Path(__file__).resolve().parents[1] / "frontend"
     js, css = (f / "day.js").read_text(), (f / "style.css").read_text().split("/* Day sheet */")[1]
-    assert "--ok" not in js + css and "--bad" not in js + css and "dyInQqq" in js
+    assert "--ok" not in js + css and "--bad" not in js + css
     for h in re.findall(r"#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})\b", js + css):                       # greys only
         p = [h[i:i + 2] for i in (0, 2, 4)] if len(h) == 6 else list(h)
         assert len(set(x.lower() for x in p)) == 1, h
+
+
+def test_regime_reads_trend_and_wildness():
+    db = Database(":memory:")
+    garch.save_daily(db, "QQQ", [(d, 100 + i / 10, 100.1 + i / 10, 101 + i / 10, 99 + i / 10) for i, (d, *_x) in enumerate(days(300))])
+    m = lambda now: {"regime": {"now": now, "names": ["Calm", "Normal", "Wild"], "stay": [.9, .8, .7]}, "index": 10, "last": "x"}
+    r = ds.regime(db, "QQQ", DAY, "long", m([.7, .2, .1]))
+    assert (r["trend"], r["vol"], r["stay"]) == ("up", 0, .9) and r["gap50"] > 0 and r["gap200"] > r["gap50"]
+    assert ds.regime(db, "QQQ", DAY, "long", m([.1, .2, .7]))["vol"] == 2 and ds.regime(db, "QQQ", DAY, "long", None) is None
+
+
+def test_companies_add_up_and_say_when_they_are_old():
+    from backend.services import companies
+    s = companies.summary("2026-12-24")
+    assert len(s["rows"]) == 10 and s["weight"] == pytest.approx(45.8, abs=.1) and s["sales_up"] == 9 and s["profit_up"] == 8 and s["read"] == "STRONG" and s["out_of_date"] == 0
+    assert companies.summary("2027-02-10")["out_of_date"] >= 6

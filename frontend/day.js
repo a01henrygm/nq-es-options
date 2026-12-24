@@ -35,6 +35,7 @@ function dyDial(c) {
     + dyL(cx, cy, nx, ny, "#fff", 4) + `<circle cx="${cx}" cy="${cy}" r="8" fill="#fff"/>`
     + dyT(cx, 224, S_ === "NONE" ? "NO SIDE YET" : S_, { a: "middle", s: 38, b: 1, c: S_ === "BULL" ? DYG : S_ === "BEAR" ? DYR : "#E6E6E6" }), `Bull or bear dial: ${S_}`);
 }
+const dyArr = v => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${v > 0 ? "M12 3L21 14H15V21H9V14H3Z" : "M12 21L3 10H9V3H15V10H21Z"}"/></svg>`;
 function dyVotes(c) {
   return `<div class="dy-votes">${c.votes.map(v => `<div class="${v.vote > 0 ? "up" : v.vote < 0 ? "dn" : ""}"><svg viewBox="0 0 24 24" aria-hidden="true">${v.vote ? `<path d="${v.vote > 0 ? "M12 3L21 14H15V21H9V14H3Z" : "M12 21L3 10H9V3H15V10H21Z"}"/>` : '<rect x="4" y="10" width="16" height="4"/>'}</svg><b>${esc(v.name)}</b><span>${esc(v.why)}</span></div>`).join("")}</div>`;
 }
@@ -102,41 +103,59 @@ function dyLevel(x, up, unit, next, back) {
     <figure class="${x.call === "BREAK" ? "on" : ""}">${pic(true)}<figcaption>Breaks: <b>${up ? "long" : "short"}</b> to ${go(next, "open air")}</figcaption></figure></div></div>`;
 }
 
-const dyUsd = (v, n) => `$${fmt(v, 0)} ${n === "100 shares" ? "for" : "a"} ${n}`;
-// The same sheet in QQQ prices: every NQ price divided by what NQ and QQQ really trade at against each other.
-function dyInQqq(j) {
-  const f = (v, k) => v == null ? v : Math.round(v / k * 100) / 100, k = j.ratio, c = j.call, kc = c.ratio || k, ln = x => x && { ...x, price: f(x.price, kc) }, s = j.setup;
-  return { ...j, qqq: true, unit: "QQQ", root: null, spot: j.meta.spot, open: f(j.open, k), high: f(j.high, k), low: f(j.low, k),
-    range: j.range && { ...j.range, rows: j.range.rows.map(r => ({ ...r, high: f(r.high, k), low: f(r.low, k) })) },
-    call: { ...c, bull: ln(c.bull), bear: ln(c.bear), watch: { above: c.watch.above.map(ln), below: c.watch.below.map(ln) } },
-    setup: s && { ...s, entry: f(s.entry, k), stop: f(s.stop, k), target: f(s.target, k), risk: s.risk / k, reward: s.reward / k } };
+// Regime: trend down the side, wildness along the bottom, today's box lit
+function dyRegime(r) {
+  const W = 360, x0 = 78, y0 = 10, bw = 90, bh = 58, T = ["up", "mixed", "down"], ti = T.indexOf(r.trend);
+  let g = "";
+  T.forEach((t, i) => { g += dyT(x0 - 10, y0 + i * bh + 34, ["Uptrend", "Mixed", "Downtrend"][i], { a: "end", s: 12, b: i === ti, c: i === ti ? "#fff" : "#999" });
+    [0, 1, 2].forEach(v => { const on = i === ti && v === r.vol, x = x0 + v * bw, y = y0 + i * bh, z = [4, 9, 17][v], d = [-13, 0, 13][i], c = on ? "#000" : "#777";
+      const p = [0, 1, 2, 3, 4, 5, 6].map(n => `${x + 14 + n * 10} ${y + 28 + d * (n / 3 - 1) + (n % 2 ? z : -z) * .62}`).join("L");
+      g += `<rect x="${x + 2}" y="${y + 2}" width="${bw - 4}" height="${bh - 4}" fill="${on ? "#fff" : "#000"}" stroke="${on ? "#fff" : "#444"}"/><path d="M${p}" fill="none" stroke="${c}" stroke-width="${on ? 3 : 1.6}"/>`; }); });
+  g += r.names.map((n, v) => dyT(x0 + v * bw + bw / 2, y0 + 3 * bh + 18, n, { a: "middle", s: 12, b: v === r.vol, c: v === r.vol ? "#fff" : "#999" })).join("");
+  return dySvg(W, 206, g, `Regime: ${r.trend} trend, ${r.names[r.vol]}`);
+}
+// The ten biggest companies: size of the box = weight in QQQ, bar = sales growth, arrow = profit up or down
+function dyCompanies(c) {
+  const W = 360, rh = 36, cap = 120, big_ = Math.max(...c.rows.map(r => r.weight));
+  const g = c.rows.map((r, i) => {
+    const y = i * rh + 6, k = 26 * Math.sqrt(r.weight / big_), over = r.growth > cap, w = Math.max(2, Math.min(cap, Math.abs(r.growth)) / cap * 128), up = r.profit > 0, ax = 338, ay = y + 14;
+    return `<rect x="${14 - k / 2}" y="${y + 14 - k / 2}" width="${k}" height="${k}" fill="#fff"/>` + dyT(34, y + 13, r.ticker, { b: 1, s: 14 }) + dyT(34, y + 27, fmt(r.weight, 1) + "%", { s: 11, c: "#999" })
+      + dyB(94, y + 5, w, 18, "#fff") + (over ? `<path d="M${94 + w - 24} ${y + 26}l8-24M${94 + w - 17} ${y + 26}l8-24" stroke="#000" stroke-width="3"/>` : "") + dyT(94 + w + 8, y + 20, (r.growth > 0 ? "+" : "") + r.growth + "%", { b: 1, s: 14 })
+      + `<path d="${up ? `M${ax} ${ay - 11}l10 12h-6v9h-8v-9h-6z` : `M${ax} ${ay + 11}l10-12h-6v-9h-8v9h-6z`}" fill="${up ? "#fff" : "#000"}" stroke="#fff" stroke-width="1.6"/>`;
+  }).join("");
+  return `<div class="dy-ch"><span>Share of QQQ</span><span>Sales growth</span><span>Profit</span></div>` + dySvg(W, c.rows.length * rh + 8, g, "Sales growth and profit direction of the ten biggest companies in QQQ");
 }
 
 Object.assign(R, {
   async day() {
-    const raw = await api("/analytics/day-sheet", { underlying: S.u, convention: $("conv").value }), both = raw.root === "NQ" && S.u === "QQQ", j = both && S.dyq ? dyInQqq(raw) : raw, c = j.call, s = j.setup, u = j.unit;
+    const j = await api("/analytics/day-sheet", { underlying: S.u, convention: $("conv").value }), c = j.call, s = j.setup, u = j.unit;
     const d = new Date(j.day + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" });
     const type = { range: "Range day: fade the edges", trend: "Trend day: trade the breaks", either: "Range or trend: wait for the first break" }[c.type];
     const st = { above: ["Price is above the bull line", DYG], below: ["Price is below the bear line", DYR], back: ["Broke a line, now back inside", DYN], between: ["No break yet", DYN] }[j.status];
     const past = [[c.bull, "above", DYG], [c.bear, "below", DYR]].filter(([x]) => x && x.past).map(([x, w, col]) => `<div><b>${Math.round(x.past.held * 100)}%</b><span>closed ${w} it, of ${x.past.n} past days that got this far</span></div>`).join("");
-    const a = c.watch.above, b = c.watch.below, px = x => x ? x.price : null, r80 = j.range && j.range.rows[0], rec = j.record;
+    const a = c.watch.above, b = c.watch.below, px = x => x ? x.price : null, r80 = j.range && j.range.rows[0], rec = j.record, rg = j.regime, co = j.companies;
     const lv = [...a.map((x, i) => dyLevel(x, true, u, px(a[i + 1]), px(a[i - 1] || b[0]))).reverse(), ...b.map((x, i) => dyLevel(x, false, u, px(b[i + 1]), px(b[i - 1] || a[0])))];
-    const mult = j.qqq ? [["100 shares", 100]] : { NQ: [["MNQ", 2], ["NQ", 20]], ES: [["MES", 5], ["ES", 50]] }[j.root] || [];
-    $("view").innerHTML = panel(`Day sheet, ${d}`, j.meta, `${both ? `<div class="dy-sw" role="group" aria-label="Prices"><button data-dyq="0" class="${j.qqq ? "" : "on"}">NQ</button><button data-dyq="1" class="${j.qqq ? "on" : ""}">QQQ</button></div>` : ""}<div class="dy">
+    const mult = { NQ: [["MNQ", 2], ["NQ", 20]], ES: [["MES", 5], ["ES", 50]] }[j.root] || [];
+    $("view").innerHTML = panel(`Day sheet, ${d}`, j.meta, `<div class="dy">
       ${j.early_close ? '<div class="dy-warn">Early close today at 1:00 PM. The day range is already shrunk for it.</div>' : ""}
       ${j.events.filter(e => e.importance === "high").map(e => `<div class="dy-warn">${esc(e.name)}${e.time ? " at " + hm12("2000-01-01 " + e.time) : ""}. Levels break easier around it.</div>`).join("")}
-      ${j.root || j.qqq ? "" : note(`These are ${u} prices. They turn into NQ as soon as a real NQ quote is in.`)}
+      ${j.root ? "" : note(`These are ${u} prices. They turn into NQ as soon as a real NQ quote is in.`)}
       <section><h3>Bull or bear</h3>${dyDial(c)}<p class="dy-c">${c.side === "NONE" ? "" : c.strength + " lean. "}${type}.</p>${dyVotes(c)}
         <p class="hint">${j.locked ? `Locked at ${hm12("2000-01-01 " + c.at)}.` : "Updates until 9:30, then locks."} ${rec.n ? `Right on ${rec.right} of ${rec.n} days so far.` : "Its record starts with today."}</p></section>
       <section><h3>Where it changes</h3>${dyFlip(j)}${st ? `<p class="dy-c"><b>${st[0]}</b></p>` : ""}<p class="hint">A break is a 5-minute close past the line, not a wick.</p>${past ? `<div class="dy-past">${past}</div>` : ""}</section>
       <section><h3>High and low of the day</h3>${j.range ? `${dyRange(j)}<div class="dy-hl"><div><span>HOD, 80% to 100%</span><b>${dyP(r80.high)} to ${dyP(j.range.rows[3].high)}</b></div><div><span>LOD, 80% to 100%</span><b>${dyP(r80.low)} to ${dyP(j.range.rows[3].low)}</b></div></div>
         <p class="hint">80% means 8 days in 10 stayed inside (${Math.round(j.range.rows[0].check * 100)}% on days it had not seen). 100% is the furthest any of ${fmt(j.range.n)} days went. ${j.open_is_real ? "Fixed from the 9:30 open." : "Moves with price until 9:30, then fixes to the open."}</p>` : note("Loads once the past sessions are in. Give it a minute.")}</section>
       <section><h3>Best setup</h3>${s ? `<div class="dy-sh"><b>${s.side}</b><span>${s.kind === "fade" ? "at the level" : "on the break"}: ${esc(s.label)}</span><em>Grade ${s.grade}</em></div>${dySetup(s, u)}
-        <div class="dy-rr"><div class="risk" style="flex:1"><span>Risk</span><b>${j.qqq ? "$" + fmt(s.risk, 2) + " a share" : dyPts(s.risk) + " pts"}</b>${mult.map(([n, m]) => `<i>${dyUsd(s.risk * m, n)}</i>`).join("")}</div><div class="rew" style="flex:${Math.min(3, Math.max(1, s.r))}"><span>Reward</span><b>${j.qqq ? "$" + fmt(s.reward, 2) + " a share" : dyPts(s.reward) + " pts"}</b>${mult.map(([n, m]) => `<i>${dyUsd(s.reward * m, n)}</i>`).join("")}</div></div>
+        <div class="dy-rr"><div class="risk" style="flex:1"><span>Risk</span><b>${dyPts(s.risk)} pts</b>${mult.map(([n, m]) => `<i>$${fmt(s.risk * m)} a ${n}</i>`).join("")}</div><div class="rew" style="flex:${Math.min(3, Math.max(1, s.r))}"><span>Reward</span><b>${dyPts(s.reward)} pts</b>${mult.map(([n, m]) => `<i>$${fmt(s.reward * m)} a ${n}</i>`).join("")}</div></div>
         <p class="dy-c"><b>${fmt(s.r, 1)} R.</b> ${pc0(s.chance)} chance price reaches the entry${s.p_win == null ? "" : `, then ${pc0(s.p_win)} that it hits the target first`}.</p>
         ${s.grade === "C" ? note("Grade C is weak. Sitting out is a fine trade too.") : ""}${s.against ? note(`This trades against the ${c.side.toLowerCase()} call. Take it smaller or skip it.`) : ""}${s.far ? note("The target is past the 80% line, so take some off before it.") : ""}` : `<div class="dy-none">NO TRADE</div><p class="dy-c">${esc(j.no_setup)}</p>`}</section>
-      <section class="wide"><h3>Levels to watch at the New York open</h3>${dyMap(j)}${j.traded ? (j.qqq ? `<p class="hint">Overnight, London and Asia prices are NQ trades turned into QQQ, because QQQ trades little at night.</p>` : "") : `<p class="hint">Overnight, London and Asia levels ${j.root ? "are not in yet. They come from NQ's own trades on the iPhone app." : "need a real NQ quote."}</p>`}<div class="dy-lvs">${lv.join("")}</div></section>
+      ${rg ? `<section><h3>Market regime</h3>${dyRegime(rg)}<p class="dy-c"><b>${esc(rg.say)}</b></p>
+        <div class="dy-votes"><div class="${rg.gap50 > 0 ? "up" : "dn"}">${dyArr(rg.gap50)}<b>50-day</b><span>${fmt(Math.abs(rg.gap50) * 100, 1)}% ${rg.gap50 > 0 ? "above" : "below"}</span></div><div class="${rg.gap200 > 0 ? "up" : "dn"}">${dyArr(rg.gap200)}<b>200-day</b><span>${fmt(Math.abs(rg.gap200) * 100, 1)}% ${rg.gap200 > 0 ? "above" : "below"}</span></div></div>
+        <p class="hint">${rg.names.map((n, i) => `${n} ${Math.round(rg.odds[i] * 100)}%`).join(", ")}. This one carries into the next day ${Math.round(rg.stay * 100)}% of the time. Volatility is higher than ${rg.index}% of past sessions.</p></section>` : ""}
+      ${co ? `<section><h3>Companies in QQQ</h3>${dyCompanies(co)}<p class="dy-c"><b>Fundamentals: ${co.read}.</b> ${co.sales_up} of 10 grew sales and ${co.profit_up} of 10 grew profit in their last report.</p>
+        <details class="adv" data-k="dy-co"><summary>Each report</summary><div class="body scroll"><table><tr><th>Company</th><th>Sales</th><th>Profit</th><th>Next report</th></tr>${co.rows.map(r => `<tr><td><b>${esc(r.name)}</b><br><span class="dim">${esc(r.note)}</span></td><td class="num">$${fmt(r.revenue_bn, 1)}B<br><span class="dim">${r.growth > 0 ? "+" : ""}${r.growth}%</span></td><td class="num">${r.profit > 0 ? "+" : ""}${r.profit}%<br><span class="dim">${esc(r.measure)}</span></td><td>${esc(r.next)}</td></tr>`).join("")}</table></div></details>
+        <p class="hint">These ten are ${fmt(co.weight, 0)}% of QQQ. Checked ${new Date(co.as_of + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" })}. This sets the big picture, not today's direction.</p>${co.out_of_date ? note(`${co.out_of_date} of these should have reported again since. Ask Claude to update them.`) : ""}</section>` : ""}
+      <section class="wide"><h3>Levels to watch at the New York open</h3>${dyMap(j)}${j.traded ? "" : `<p class="hint">Overnight, London and Asia levels ${j.root ? "are not in yet. They come from NQ's own trades on the iPhone app." : "need a real NQ quote."}</p>`}<div class="dy-lvs">${lv.join("")}</div></section>
       <details class="adv" data-k="dy-rule"><summary>How this is worked out</summary><div class="body"><pre style="white-space:pre-wrap;font:inherit" class="dim">${esc(j.rule)}</pre></div></details></div>`);
-    document.querySelectorAll("[data-dyq]").forEach(x => x.onclick = () => { S.dyq = x.dataset.dyq === "1"; saveUI(); R.day(); });
   },
 });

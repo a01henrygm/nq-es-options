@@ -5,9 +5,11 @@ import json
 from fastapi import HTTPException
 
 from .services import analytics as an
+from .services import companies
 from .services import day_sheet as ds
 from .services import flows as fl
 from .services import market
+from .services import models
 from .timeutil import iso, to_et
 
 
@@ -90,5 +92,11 @@ def register(app, h, q):
             out["setup"] = None
             out["no_setup"] = gp.get("no_trade") or gp.get("reason") or "Nothing has more for it than against it."
         ev = [e for e in h.upcoming_events(4) if e["date"] == day.isoformat()]
+        try:
+            m = models.daily(h.db, u, day if same else c["day"])
+        except (ValueError, IndexError):
+            m = None
+        out["regime"] = ds.regime(h.db, u, day, state, m)
+        out["companies"] = companies.summary(day.isoformat()) if c["root"] == "NQ" else None
         out["events"] = [{"name": e["name"], "time": e.get("time"), "importance": e.get("importance")} for e in ev]
         return out

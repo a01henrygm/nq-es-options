@@ -487,4 +487,4 @@ details.adv>summary{font-family:var(--mono);font-size:.86em;color:var(--amber);t
 .dy-two{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.dy-two figure{margin:0;padding:8px;background:#050505;border:1px solid transparent;opacity:.72}.dy-two figure.on{border-color:#555;opacity:1}.dy-two figcaption{font-size:.86em;margin-top:6px;text-align:center}
 .dy-two .dy-svg{max-width:200px}
 .dy section h3{color:#fff}.dy .msg{border-color:#fff;background:#161616}
-.dy-sw{display:flex;margin:0 0 14px;border:1px solid #fff;width:max-content}.dy-sw button{border:0;border-radius:0;background:#000;color:#fff;padding:11px 26px;font-weight:700}.dy-sw button.on{background:#fff;color:#000}
+.dy-ch{display:flex;justify-content:space-between;max-width:520px;margin:0 auto 4px;color:var(--dim);font-size:.84em}
