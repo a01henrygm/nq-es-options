@@ -20,7 +20,7 @@ from .services import behavior as bh
 from .services import playbook as pbk
 from .services import chart_read as cr
 from .services import flows as fl
-from .services import garch
+from .services import garch, market
 from .services import gameplan as gp
 from .services import stack as sk
 from .services import quant as qt
@@ -88,7 +88,7 @@ def register(app, h):
         ref = snap.source_ts or snap.retrieved_at
         net = to_et(ref)
         day = net.date()
-        op, cl = datetime.combine(day, RTH_OPEN, ET), datetime.combine(day, RTH_CLOSE, ET)
+        op, cl = market.session(day) or (datetime.combine(day, RTH_OPEN, ET), datetime.combine(day, RTH_CLOSE, ET))        # 1:00 PM on early closes
         rows = day_rows(u, day)
         rth = [(t, p) for t, p in rows if op <= t <= cl]
         open_px, open_note = None, None
@@ -121,7 +121,7 @@ def register(app, h):
         elif tnow.date() == day and tnow > cl:
             mins_left = 0.0
         else:
-            mins_left = 390.0
+            mins_left = (cl - op).total_seconds() / 60
         sig_rem = None
         if cur and mins_left > 0:
             if "straddle" in cur["method"]:

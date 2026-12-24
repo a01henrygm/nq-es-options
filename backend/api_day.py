@@ -1,7 +1,7 @@
 """The Day sheet tab (services/day_sheet.py)."""
 from __future__ import annotations
 import json
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from fastapi import HTTPException
 
@@ -73,29 +73,43 @@ def register(app, h, q):
             return {"price": x["price"], "names": x["names"], "past": b}
         made.update(bull=line(up, 1), bear=line(dn, -1), type={"long": "range", "short": "trend"}.get(state, "either"), watch={s: [pick(x) for x in a] for s, a in w.items()},
                     unit=out["unit"], conv=convention, ratio=ratio)
-        call, locked = ds.keep(h.db, u, day, now, made) if same or not live else (made, False)
-        if call.get("unit") != out["unit"] or call.get("conv") != convention:     # locked in other prices (no NQ quote then) or with the other dealer setting
-            call, locked = made, False
-        out.update(call=call, locked=locked, status=ds.status(call, F(hi), F(lo), F(snap.spot)) if live else None, record=ds.record(h.db, u, day), traded=bool(traded))
-        out["sessions"] = [{"name": n, "price": p, "at": t} for n, p, t in traded]
-        # the best setup
+        # the setups, then the lock: from here on a locked plan is shown as it was made
         gp = q.game_plan(u, convention)
         cards = (gp.get("cards") or []) + (gp.get("more") or [])
         if live and not same:
             cards = []
-        want = {"BULL": "LONG", "BEAR": "SHORT"}.get(call["side"])
-        good = [x for x in cards if x["grade"] in ("A", "B")]
-        best = next((x for x in good if x["side"] == want), None) or (good or cards or [None])[0]
-        if best:
-            e, s, t = F(best["entry"]), F(best["stop"]), F(best["target"])
-            rows = {r["q"]: r for r in (out["range"] or {}).get("rows", [])}
-            far = 0.8 in rows and (t > rows[0.8]["high"] or t < rows[0.8]["low"])
-            out["setup"] = {"side": best["side"], "kind": best["kind"], "grade": best["grade"], "label": best["label"], "entry": e, "stop": s, "target": t, "risk": abs(e - s),
-                            "reward": abs(t - e), "r": abs(t - e) / abs(e - s) if e != s else None, "chance": best["chance"], "p_win": best["p_win"], "ev_r": best["ev_r"],
-                            "yes": best["yes"], "no": best["no"], "against": want is not None and best["side"] != want, "far": far}
-        else:
-            out["setup"] = None
-            out["no_setup"] = gp.get("no_trade") or gp.get("reason") or "Nothing has more for it than against it."
+
+        def setups(side):
+            want = {"BULL": "LONG", "BEAR": "SHORT"}.get(side)
+            good = [x for x in cards if x["grade"] in ("A", "B")]
+            best = next((x for x in good if x["side"] == want), None) or (good or cards or [None])[0]
+            got = {"setup": None, "no_setup": gp.get("no_trade") or gp.get("reason") or "Nothing has more for it than against it.",
+                   "setups": [{"side": x["side"], "label": x["label"], "entry": F(x["entry"]), "stop": F(x["stop"]), "target": F(x["target"]), "r": x["r"], "chance": x["chance"], "grade": x["grade"]}
+                              for x in cards[:5]], "range": out["range"], "open": out["open"]}
+            if best:
+                e, s, t = F(best["entry"]), F(best["stop"]), F(best["target"])
+                rows = {r["q"]: r for r in (out["range"] or {}).get("rows", [])}
+                far = 0.8 in rows and (t > rows[0.8]["high"] or t < rows[0.8]["low"])
+                got["setup"] = {"side": best["side"], "kind": best["kind"], "grade": best["grade"], "label": best["label"], "entry": e, "stop": s, "target": t, "risk": abs(e - s),
+                                "reward": abs(t - e), "r": abs(t - e) / abs(e - s) if e != s else None, "chance": best["chance"], "p_win": best["p_win"], "ev_r": best["ev_r"],
+                                "yes": best["yes"], "no": best["no"], "against": want is not None and best["side"] != want, "far": far}
+            return got
+        made["plan"] = setups(made["side"])
+        # never lock on half-loaded data: the past sessions and an NQ price are in, and on the iPhone the options and NQ's own night are fresh too
+        ready = bool(hist) and mapped and gp.get("available", False)
+        if c["m"]["provider"] == "alpaca":
+            ready = ready and snap.retrieved_at >= ds.lock_at(day) - timedelta(minutes=5) and (c["root"] != "NQ" or max((int(m) for m in bars), default=0) * 60 > now.timestamp() - 3600)
+        call, locked = ds.keep(h.db, u, day, now, made, ready) if same or not live else (made, False)
+        if call.get("unit") != out["unit"] or call.get("conv") != convention:     # locked in other prices (no NQ quote then) or with the other dealer setting
+            call, locked = made, False
+        plan = call.get("plan") or made["plan"]
+        call = {i: v for i, v in call.items() if i != "plan"}
+        out.update(call=call, locked=locked, status=ds.status(call, F(hi), F(lo), F(snap.spot)) if live else None, record=ds.record(h.db, u, day), traded=bool(traded),
+                   setup=plan["setup"], setups=plan["setups"], no_setup=plan["no_setup"])
+        if locked and not live and plan["range"]:                      # until the real open is known
+            out.update(range=plan["range"], open=plan["open"])
+        out["times"]["plan"] = call["at"] if locked else iso(now)
+        out["sessions"] = [{"name": n, "price": p, "at": t} for n, p, t in traded]
         ev = [e for e in h.upcoming_events(4) if e["date"] == day.isoformat()]
         try:
             m = models.daily(h.db, u, day if same else c["day"])

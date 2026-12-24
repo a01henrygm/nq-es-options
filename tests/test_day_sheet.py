@@ -138,3 +138,69 @@ def test_nothing_on_screen_says_delayed():
         assert "delayed" not in (f / n).read_text().replace('["live", "delayed"].includes(ds)', "").lower(), n
     c, db, now = simulated_day()
     assert "delayed" not in c.get("/api/analytics/bias", params={"underlying": "_NDX"}).json()["data"]["cautions"].__str__()
+
+
+def test_the_whole_plan_locks_once_after_835_and_never_on_half_loaded_data():
+    db, at = Database(":memory:"), lambda h, m=0: datetime(2026, 12, 23, h, m, tzinfo=ET)
+    d, p = date(2026, 12, 23), lambda s, n: {"side": s, "plan": {"setup": n}}
+    assert ds.keep(db, "QQQ", d, at(7), p("BULL", 1), True)[1] is False                     # a draft
+    assert ds.keep(db, "QQQ", d, at(8, 40), p("BULL", 2), False)[1] is False                # not everything is in yet
+    row, locked = ds.keep(db, "QQQ", d, at(8, 44), p("BEAR", 3), True)
+    assert locked and row["side"] == "BEAR"
+    for t in (at(9, 19), at(9, 31), at(15)):
+        row, locked = ds.keep(db, "QQQ", d, t, p("BULL", 9), True)
+        assert locked and row["side"] == "BEAR" and row["plan"]["setup"] == 3 and row["at"].startswith("2026-12-23T08:44")
+    # a draft from the night is replaced after the open, not kept as the day's plan
+    late = Database(":memory:")
+    ds.keep(late, "QQQ", d, at(2), p("BULL", 1), True)
+    row, locked = ds.keep(late, "QQQ", d, at(9, 40), p("BEAR", 2), True)
+    assert locked and row["side"] == "BEAR" and row["on_time"]
+    # a call locked by an earlier version gets its setups once
+    old = Database(":memory:")
+    old.set_meta("daycall:QQQ", json.dumps({"2026-12-23": {"side": "BULL", "at": at(9, 20).isoformat(), "on_time": True}}))
+    assert ds.keep(old, "QQQ", d, at(9, 45), p("BEAR", 5), True)[0]["plan"]["setup"] == 5
+    assert ds.keep(old, "QQQ", d, at(10), p("BEAR", 6), True)[0] | {"plan": 0} == {"side": "BULL", "at": at(9, 20).isoformat(), "on_time": True, "plan": 0}
+    assert ds.keep(old, "QQQ", d, at(11), p("BEAR", 7), True)[0]["plan"]["setup"] == 5
+
+
+def test_the_phone_locks_the_plan_before_the_open(tmp_path, monkeypatch):
+    import asyncio
+    import tests.test_phone_app as tp
+    now = datetime(2026, 12, 24, 8, 20, tzinfo=ET).astimezone(UTC)
+    monkeypatch.setattr(tp, "NOW", now)
+    monkeypatch.setenv("NQES_DATA_DIR", str(tmp_path)); monkeypatch.setenv("NQES_STANDALONE", "1")
+    clock = [now]
+    e = tp.PhoneEngine(str(tmp_path), clock=lambda: clock[0])
+    garch.save_daily(e.db, "QQQ", days())
+
+    def load(t, qqq):
+        clock[0] = t
+        e.set_prices(json.dumps({"QQQ": {"latestTrade": {"p": qqq, "t": t.isoformat()}}, "SPY": {"latestTrade": {"p": 670.0, "t": t.isoformat()}}}))
+        m0 = int(t.timestamp()) // 60
+        meta = {"symbol": "NQ=F", "regularMarketPrice": qqq * 41, "regularMarketTime": int(t.timestamp())}
+        def bars(ms):
+            return json.dumps({"chart": {"result": [{"meta": meta, "timestamp": [m * 60 for m in ms], "indicators": {"quote": [{i: [qqq * 41 + (m % 7) * 12 for m in ms] for i in ("open", "high", "low", "close")}]}}]}})
+        e.set_nq(json.dumps({"chart": {"result": [{"meta": meta, "timestamp": [m0 * 60], "indicators": {"quote": [{i: [qqq * 41] for i in ("open", "high", "low", "close")}]}}]}}))
+        e.set_nq_days(bars(range(m0 - 1500 - m0 % 5, m0, 5)))
+        snaps, oi = tp.feed(spot=600.0, days=(0, 1, 5, 8))
+        e.ingest("QQQ", [snaps], [oi])
+
+    def get():
+        s, _c, t = asyncio.run(e.request("GET", "/api/analytics/day-sheet?underlying=QQQ"))
+        assert s == 200, t
+        return json.loads(t)
+    load(now, 600.0)
+    assert get()["locked"] is False
+    clock[0] = now + timedelta(minutes=24)                                                  # 8:44, but the options are from 8:20
+    assert get()["locked"] is False
+    load(now + timedelta(minutes=24), 601.0)
+    a = get()
+    assert a["locked"] and a["root"] == "NQ" and a["range"]
+    load(now + timedelta(minutes=59), 604.0)                                               # 9:19: price moved, the plan did not
+    b = get()
+    assert all(a[k] == b[k] for k in ("call", "setup", "setups", "no_setup", "range", "open")) and a["spot"] != b["spot"] and a["times"]["plan"] == b["times"]["plan"]
+    load(now + timedelta(minutes=85), 598.0)                                               # 9:45
+    c = get()
+    assert all(a[k] == c[k] for k in ("call", "setup", "setups", "no_setup")) and c["live"]
+    q = json.loads(asyncio.run(e.request("GET", "/api/analytics/quant?underlying=QQQ"))[2])["data"]
+    assert q["minutes_left"] == pytest.approx(195)                                          # Christmas Eve closes at 1:00 PM

@@ -33,6 +33,13 @@ Symbols differ by source: Cboe uses `_NDX` and `_SPX`; Massive uses `QQQ` and `S
 index options). Set them with `CBOE_UNDERLYINGS` and `MASSIVE_UNDERLYINGS` in `.env`. Futures prices and the basis you type
 on the Levels tab are shared by both sources.
 
+## New in 1.50.0
+
+- **The plan locks before the open.** The first time the Day sheet or Daily report is opened with fresh data after 8:35 AM ET, the side, both lines, the levels to watch,
+  the high and low and the setups are locked and stay the same all day. The one update is at 9:30, when the high and low move to the real open. Before 8:35 it says Draft.
+  The Pre-market sheet locks the same way between 8:35 and 9:30.
+- **Early closes:** the Monte Carlo, projected HOD / LOD and Game plan now count the time left to 1:00 PM on those days, not 4:00 PM.
+
 ## New in 1.49.1
 
 - **Daily report opens on the iPhone after 9:30 again.** iPhones write times differently from Chrome, and the parts that start at the open could not read them.

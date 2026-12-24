@@ -7,7 +7,10 @@ Side: four votes, each up, down or none.
   Overnight    NQ against yesterday's close and the midnight open: both have to agree
 The side with more votes is the call: one ahead is weak, two fair, three good, four strong. A tie is no side yet. Long gamma makes it a range day, short gamma a trend day.
 
-Lines: the bull line is the strongest watch level above price, the bear line the strongest one below, each at least a fifth of the day's forecast away. The side and both lines lock at 9:30.
+Lines: the bull line is the strongest watch level above price, the bear line the strongest one below, each at least a fifth of the day's forecast away.
+
+Lock: the whole plan (side, lines, levels to watch, high and low, setups) is made once, the first time it is opened with fresh data from 8:35 AM ET on, after the
+8:30 news. It then stays the same all day. The one update is at 9:30, when the high and low move to the real open. Before 8:35 it is a draft.
 
 High and low of the day: the open plus how far past days ran, each divided by the GARCH forecast it had, times today's forecast.
 80% = eight days in ten stayed inside. 100% = the furthest any day in the history went, which a new day can still beat. An early close shrinks the
@@ -178,16 +181,32 @@ def regime(db, underlying, day, gamma, m):
             "gap50": last / a50 - 1, "gap200": last / a200 - 1, "last": m["last"]}
 
 
-def keep(db, u, day, now, made):
-    """The sheet is redrawn until 9:30, then stays put. on_time: made before 10:00, so it can be scored."""
+LOCK = time(8, 35)
+
+
+def lock_at(day):
+    return datetime.combine(day, LOCK, tzinfo=ET)
+
+
+def keep(db, u, day, now, made, ready=False):
+    """The plan is a draft until 8:35 AM ET, then the first one made from fresh, complete data (ready) stays for the day. From 9:30 whatever is there
+    stays, except a draft from before 8:35 when a ready one can replace it. on_time: made before 10:00, so it can be scored."""
     key, iso, op = f"daycall:{u}", day.isoformat(), datetime.combine(day, time(9, 30), tzinfo=ET)
     all_ = json.loads(db.get_meta(key) or "{}")
-    if now >= op and iso in all_:
-        return all_[iso], True
-    row = {**made, "at": now.isoformat(), "on_time": now < op + timedelta(minutes=30)}
+    old = all_.get(iso)
+    if old and old.get("locked"):
+        return old, True
+    if old and now >= op and not (ready and datetime.fromisoformat(old["at"]) < lock_at(day)):
+        if "plan" in old or "plan" not in made:
+            return old, True
+        old["plan"] = made["plan"]                              # locked by a version that did not keep the setups
+        db.set_meta(key, json.dumps(all_))
+        return old, True
+    lock = now >= op or (ready and now >= lock_at(day))
+    row = {**made, "locked": lock, "at": now.isoformat(), "on_time": now < op + timedelta(minutes=30)}
     all_[iso] = row
-    db.set_meta(key, json.dumps({d: all_[d] for d in sorted(all_)[-90:]}))
-    return row, now >= op
+    db.set_meta(key, json.dumps({d: all_[d] if d == iso else {k: v for k, v in all_[d].items() if k != "plan"} for d in sorted(all_)[-90:]}))
+    return row, lock
 
 
 def record(db, u, day):

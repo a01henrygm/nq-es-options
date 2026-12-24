@@ -114,7 +114,7 @@ const HELP = {
   quant: ["Four tools in one place: how far to aim by gamma regime, whether price is really pulling back to its average, how often a target is hit before the stop and the close, and whether NQ is running ahead of or behind ES.", "Short gamma (dealers add to moves) favors one trade with a far target; long gamma (dealers absorb moves) favors 1 to 3 R fades of failed auctions at the range edges. The mean-reversion test only counts a pull when its t statistic is below -2.9. The Monte Carlo simulates the rest of the session from the market's own expected move; type your stop in futures points. The NQ/ES split needs both NDX and SPX tracked. None of it is backtested."],
   overview: ["The daily bias for every symbol you track, side by side, plus whether related symbols agree.", "Green leans bullish, red bearish, grey mixed. NDX and QQQ (or SPX and SPY) move together, so agreement is a consistency check, not extra proof."],
   sheet: ["A one-page summary of today's bias, events and levels to read before the open.", "Use the Print button to save it as a PDF."],
-  day: ["Your one page before the open, in pictures: bull or bear, the price that changes it, how high and low the day can go (80% to 100%), the best setup in points, the market regime, how the big QQQ companies are doing, and the levels to watch when New York opens. All prices are NQ.", "It updates until 9:30, then the side and the lines lock for the day. The side is four votes and is scored every day against what NQ really did. 100% is the furthest any past day went, not a promise. The setup is the best card from the Game plan."],
+  day: ["Your one page before the open, in pictures: bull or bear, the price that changes it, how high and low the day can go (80% to 100%), the best setup in points, the market regime, how the big QQQ companies are doing, and the levels to watch when New York opens. All prices are NQ.", "The plan locks the first time you open it with fresh data after 8:35 AM and stays the same all day. The side is four votes and is scored every day against what NQ really did. 100% is the furthest any past day went, not a promise. The setup is the best card from the Game plan."],
   report: ["Every report in the app as one PDF file: the plan, all the levels, how dealers are positioned, open interest and volume, volatility, the odds, the companies and calendar, and how it has done. Each part says what it means.", "Tap Download report. On the iPhone choose Save to Files, or send it to someone. On the computer it goes to your Downloads folder. The file is a snapshot, so tap Update now close to 9:30 first. Anything that had no data is listed on the last page."],
   chain: ["The raw option chain: every contract with its price, implied volatility, volume and open interest.", "Use the filters to narrow it down. A zero open interest is real, not missing."],
   gex: ["Estimated gamma exposure by strike: how much hedging the option positions could force in each direction.", "Bars up are positive GEX (dealer hedging tends to calm price under the standard sign scenario); bars down are negative (it can speed moves). It is modeled from open interest, and the Dealer sign scenario box at the top changes it."],
@@ -690,6 +690,10 @@ const R = {
     });
   },
   async sheet() {
+    // locked like the Day sheet: the first complete one between 8:35 and 9:30 AM stays until the close
+    const clock = etx(new Date()), hm = clock.slice(11, 16), lockKey = [clock.slice(0, 10), S.src, S.u, $("conv").value, $("method").value, S.lvtop, S.lvexp, S.lvmid, S.lvmov, JSON.stringify(selParams())].join("|");
+    let kept = null; try { kept = JSON.parse(localStorage.getItem("nqes.presheet") || "null"); } catch (e) { /* storage is off */ }
+    if (kept && kept.key === lockKey && hm < "16:00") { $("view").innerHTML = kept.html; $("prn").onclick = () => window.print(); return; }
     const [lv, b, vol] = await Promise.all([api("/analytics/levels", { underlying: S.u, convention: $("conv").value, method: $("method").value, top: S.lvtop, by_expiry: S.lvexp, mid: S.lvmid, moves: S.lvmov, ...selParams() }),
       api("/analytics/bias", { underlying: S.u, convention: $("conv").value }), api("/analytics/volume", { underlying: S.u })]);
     const rgj = await api("/analytics/regime", { underlying: S.u, convention: $("conv").value }).catch(() => null);
@@ -713,6 +717,10 @@ const R = {
       <h3>Signals</h3><table><tr><th>Signal</th><th>Reading</th><th>Lean</th></tr>${d.signals.map(x => `<tr><td>${esc(x.name)}</td><td>${esc(x.reading)}</td><td style="color:${x.scored ? leanCol(x.lean) : "#8a8f98"}">${x.scored ? leanTxt(x.lean) : "Info"}</td></tr>`).join("")}</table>
       <h3>If price...</h3><ul>${d.what_would_change.map(x => `<li>${esc(x)}</li>`).join("")}</ul>
       <p class="dim">${esc(d.cautions.join(" "))} ${esc(lv.note)}</p></div>`;
+    if (hm >= "08:35" && hm < "09:30" && mapped && rgj && m.retrieved_at && etx(m.retrieved_at) >= clock.slice(0, 10) + " 08:30") {
+      $("view").querySelector(".metabar").insertAdjacentHTML("beforeend", `<span><b>Locked ${stamp(new Date())}</b></span>`);
+      try { localStorage.setItem("nqes.presheet", JSON.stringify({ key: lockKey, html: $("view").innerHTML })); } catch (e) { /* storage is off or full: it stays live */ }
+    }
     $("prn").onclick = () => window.print();
   },
   async react() {
