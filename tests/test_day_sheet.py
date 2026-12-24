@@ -106,3 +106,14 @@ def test_page_data():
     now["t"] = datetime(2026, 10, 14, 17, 0, tzinfo=ET).astimezone(UTC)
     k = g().json()
     assert k["day"] == "2026-10-15" and not k["live"] and k["status"] is None
+
+
+def test_the_sheet_is_black_and_white_and_can_show_qqq():
+    from pathlib import Path
+    import re
+    f = Path(__file__).resolve().parents[1] / "frontend"
+    js, css = (f / "day.js").read_text(), (f / "style.css").read_text().split("/* Day sheet */")[1]
+    assert "--ok" not in js + css and "--bad" not in js + css and "dyInQqq" in js
+    for h in re.findall(r"#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})\b", js + css):                       # greys only
+        p = [h[i:i + 2] for i in (0, 2, 4)] if len(h) == 6 else list(h)
+        assert len(set(x.lower() for x in p)) == 1, h

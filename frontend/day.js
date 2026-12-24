@@ -1,11 +1,13 @@
 "use strict";
 // Day sheet: the plan before the open, drawn. Every section is one picture and at most a line or two of words.
-const DYG = "var(--ok)", DYR = "var(--bad)", DYN = "#8b8f98", DYA = "#FFA028";
-const dySvg = (w, h, body, label) => `<svg class="dy-svg" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(label)}">${body}</svg>`;
+// Black and white only: bull is solid white, bear is striped or hollow.
+const DYG = "#fff", DYR = "#fff", DYN = "#8c8c8c", DYA = "#fff", DYS = "url(#dyh)";
+const DYDEF = '<defs><pattern id="dyh" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="#000"/><rect width="2.6" height="7" fill="#fff"/></pattern></defs>';
+const dySvg = (w, h, body, label) => `<svg class="dy-svg" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(label)}">${DYDEF}${body}</svg>`;
 const dyT = (x, y, s, o = {}) => `<text x="${x}" y="${y}" fill="${o.c || "#E6E6E6"}" font-size="${o.s || 13}" font-weight="${o.b ? 700 : 400}" text-anchor="${o.a || "start"}">${esc(s)}</text>`;
 const dyL = (x1, y1, x2, y2, c, w = 1.5, dash) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${c}" stroke-width="${w}"${dash ? ` stroke-dasharray="${dash}"` : ""}/>`;
 const dyB = (x, y, w, h, c, o = 1) => `<rect x="${x}" y="${y}" width="${w}" height="${Math.max(0, h)}" fill="${c}" opacity="${o}"/>`;
-const dyP = v => v == null ? "-" : fmt(v, v % 1 ? 2 : 0), dyPts = v => fmt(v, v % 1 && v < 100 ? 1 : 0);
+const dyP = v => v == null ? "-" : fmt(v, v % 1 || v < 2000 ? 2 : 0), dyPts = v => fmt(v, v % 1 && v < 100 ? 1 : 0);
 // labels keep their order and never sit on each other
 function dySpread(ys, gap, lo, hi) {
   const o = ys.map((y, i) => [y, i]).sort((a, b) => a[0] - b[0]), out = [];
@@ -17,8 +19,8 @@ function dySpread(ys, gap, lo, hi) {
 // candles from a list of closes, for the little drawings
 function dyCandles(pts, w, op = 1) {
   return pts.slice(1).map(([x, y], i) => {
-    const y0 = pts[i][1], c = y <= y0 ? DYG : DYR, a = Math.min(y, y0), b = Math.max(y, y0);
-    return `<g opacity="${op}">${dyL(x, a - 3, x, b + 3, c, 1)}${dyB(x - w / 2, a, w, Math.max(1.5, b - a), c)}</g>`;
+    const y0 = pts[i][1], c = "#fff", up = y <= y0, a = Math.min(y, y0), b = Math.max(y, y0);
+    return `<g opacity="${op}">${dyL(x, a - 3, x, b + 3, c, 1)}<rect x="${x - w / 2}" y="${a}" width="${w}" height="${Math.max(1.5, b - a)}" fill="${up ? c : "#000"}" stroke="${c}" stroke-width="1.3"/></g>`;
   }).join("");
 }
 const DYBULL = `<path d="M-34-26C-40-10-30 0-17 0L-15 14C-14 28-7 36 0 36S14 28 15 14L17 0C30 0 40-10 34-26 32-14 24-11 14-12 6-15-6-15-14-12-24-11-32-14-34-26Z"/><circle cx="-7" cy="5" r="2.4" fill="#000"/><circle cx="7" cy="5" r="2.4" fill="#000"/><ellipse cx="0" cy="26" rx="8" ry="5.5" fill="#000" opacity=".45"/>`;
@@ -29,7 +31,7 @@ function dyDial(c) {
   const arc = (a, b, col, on) => { const [x1, y1] = at(a, r), [x2, y2] = at(b, r); return `<path d="M${x1} ${y1}A${r} ${r} 0 0 1 ${x2} ${y2}" fill="none" stroke="${col}" stroke-width="22" opacity="${on ? 1 : .28}"/>`; };
   const [nx, ny] = at(c.score * .94, r - 20), S_ = c.side;
   const head = (x, art, col, on) => `<g transform="translate(${x} 62) scale(.86)" fill="${col}" opacity="${on ? 1 : .3}">${art}</g>`;
-  return dySvg(W, 236, arc(-4, -.65, DYR, S_ === "BEAR") + arc(-.55, .55, DYN, S_ === "NONE") + arc(.65, 4, DYG, S_ === "BULL") + head(34, DYBEAR, DYR, S_ === "BEAR") + head(326, DYBULL, DYG, S_ === "BULL")
+  return dySvg(W, 236, arc(-4, -.65, DYS, S_ === "BEAR") + arc(-.55, .55, DYN, S_ === "NONE") + arc(.65, 4, DYG, S_ === "BULL") + head(34, DYBEAR, DYR, S_ === "BEAR") + head(326, DYBULL, DYG, S_ === "BULL")
     + dyL(cx, cy, nx, ny, "#fff", 4) + `<circle cx="${cx}" cy="${cy}" r="8" fill="#fff"/>`
     + dyT(cx, 224, S_ === "NONE" ? "NO SIDE YET" : S_, { a: "middle", s: 38, b: 1, c: S_ === "BULL" ? DYG : S_ === "BEAR" ? DYR : "#E6E6E6" }), `Bull or bear dial: ${S_}`);
 }
@@ -43,11 +45,11 @@ function dyFlip(j) {
   const y = p => top != null && bot != null ? Math.max(16, Math.min(H - 16, loY - (p - bot) / (top - bot) * (loY - hiY))) : 135;
   const nm = x => x.names.slice(0, 2).join(" + "), py = y(j.spot);
   let g = "";
-  if (b) g += dyB(0, 0, W, hiY, DYG, .24) + dyL(0, hiY, W, hiY, DYG, 3) + dyT(12, 32, "BULL ABOVE", { b: 1, s: 17, c: DYG }) + dyT(12, 64, dyP(top), { b: 1, s: 25 }) + dyT(348, 26, nm(b), { a: "end", s: 12, c: "#b9bdc6" });
-  if (s) g += dyB(0, loY, W, H - loY, DYR, .24) + dyL(0, loY, W, loY, DYR, 3) + dyT(12, 220, dyP(bot), { b: 1, s: 25 }) + dyT(348, 256, nm(s), { a: "end", s: 12, c: "#b9bdc6" }) + dyT(12, 254, "BEAR BELOW", { b: 1, s: 17, c: DYR });
+  if (b) g += dyB(0, 0, W, hiY, "#fff") + dyL(0, hiY, W, hiY, DYG, 3) + dyT(12, 32, "BULL ABOVE", { b: 1, s: 17, c: "#000" }) + dyT(12, 64, dyP(top), { b: 1, s: 25, c: "#000" }) + dyT(348, 26, nm(b), { a: "end", s: 12, c: "#333" });
+  if (s) g += dyB(0, loY, W, H - loY, DYS, .3) + dyL(0, loY, W, loY, DYR, 3) + dyB(4, loY + 5, 136, 68, "#000") + dyB(340 - nm(s).length * 6.7, 242, nm(s).length * 6.7 + 14, 20, "#000") + dyT(12, 220, dyP(bot), { b: 1, s: 25 }) + dyT(348, 256, nm(s), { a: "end", s: 12, c: "#ddd" }) + dyT(12, 254, "BEAR BELOW", { b: 1, s: 17, c: DYR });
   if (b && s) g += dyT(12, 140, "CHOP", { b: 1, s: 17, c: DYN });
   const cx = 205;
-  if (b) g += `<path d="M${cx} ${py}C${cx + 25} ${py} ${cx + 30} ${hiY + 20} ${cx + 44} ${hiY - 16}" fill="none" stroke="${DYG}" stroke-width="3" stroke-dasharray="6 4"/><path d="M${cx + 49} ${hiY - 30}l-13 10 14 6z" fill="${DYG}"/>`;
+  if (b) g += `<path d="M${cx} ${py}C${cx + 25} ${py} ${cx + 30} ${hiY + 20} ${cx + 44} ${hiY - 16}" fill="none" stroke="#8c8c8c" stroke-width="3" stroke-dasharray="6 4"/><path d="M${cx + 49} ${hiY - 30}l-13 10 14 6z" fill="#000"/>`;
   if (s) g += `<path d="M${cx} ${py}C${cx + 25} ${py} ${cx + 30} ${loY - 20} ${cx + 44} ${loY + 16}" fill="none" stroke="${DYR}" stroke-width="3" stroke-dasharray="6 4"/><path d="M${cx + 49} ${loY + 30}l-13-10 14-6z" fill="${DYR}"/>`;
   g += `<circle cx="${cx}" cy="${py}" r="6" fill="#fff"/>` + dyT(cx - 12, py + 5, dyP(j.spot), { a: "end", b: 1, s: 14 });
   return dySvg(W, H, g, `Bull above ${dyP(top)}, bear below ${dyP(bot)}`);
@@ -55,17 +57,17 @@ function dyFlip(j) {
 function dyRange(j) {
   const R0 = j.range.rows, W = 360, H = 400, max = R0[3].high, min = R0[3].low, y = v => 18 + (max - v) / (max - min) * (H - 36), x0 = 122, w = 116;
   let g = "";
-  [3, 2, 1, 0].forEach((i, k) => { const op = [.16, .26, .42, .75][k]; g += dyB(x0, y(R0[i].high), w, y(j.open) - y(R0[i].high), DYG, op) + dyB(x0, y(j.open), w, y(R0[i].low) - y(j.open), DYR, op); });
+  [3, 2, 1, 0].forEach((i, k) => { const op = [.16, .26, .42, .75][k]; g += dyB(x0, y(R0[i].high), w, y(j.open) - y(R0[i].high), ["#fff", "#a6a6a6", "#6b6b6b", "#363636"][i]) + dyB(x0, y(j.open), w, y(R0[i].low) - y(j.open), "#000") + dyB(x0, y(j.open), w, y(R0[i].low) - y(j.open), DYS, op) + `<rect x="${x0}" y="${y(j.open)}" width="${w}" height="${y(R0[i].low) - y(j.open)}" fill="none" stroke="#777"/>`; });
   const side = (key, col, lo, hi) => { const ys = R0.map(r => y(r[key])), t = dySpread(ys, 20, lo, hi); return R0.map((r, i) => dyL(x0 + w, ys[i], x0 + w + 14, t[i], col, 1) + dyL(x0, ys[i], x0 - 14, t[i], col, 1) + dyT(x0 + w + 18, t[i] + 5, dyP(r[key]), { b: i === 0 || i === 3, s: i === 0 ? 17 : 14 }) + dyT(x0 - 18, t[i] + 5, r.q * 100 + "%", { a: "end", b: i === 0, s: i === 0 ? 17 : 13, c: col })).join(""); };
   g += side("high", DYG, 16, y(j.open) - 24) + side("low", DYR, y(j.open) + 24, H - 12);
   g += dyL(x0 - 8, y(j.open), x0 + w + 8, y(j.open), DYA, 2.5) + dyT(x0 + w + 18, y(j.open) + 5, dyP(j.open), { c: DYA, b: 1 }) + dyT(x0 - 18, y(j.open) + 5, j.open_is_real ? "Open" : "Now", { a: "end", c: DYA });
-  if (j.high != null) { const cx = x0 + w / 2, a = Math.min(y(j.open), y(j.spot)), b = Math.max(y(j.open), y(j.spot)); g += dyL(cx, y(j.high), cx, y(j.low), "#fff", 2) + `<rect x="${cx - 9}" y="${a}" width="18" height="${Math.max(2, b - a)}" fill="${j.spot >= j.open ? "#fff" : "#000"}" stroke="#fff" stroke-width="2"/>`; }
+  if (j.high != null) { const cx = x0 + w / 2, a = Math.min(y(j.open), y(j.spot)), b = Math.max(y(j.open), y(j.spot)); g += dyL(cx, y(j.high), cx, y(j.low), "#000", 6) + dyL(cx, y(j.high), cx, y(j.low), "#fff", 2) + `<rect x="${cx - 13}" y="${a - 4}" width="26" height="${Math.max(2, b - a) + 8}" fill="#fff" stroke="#000" stroke-width="1.5"/>` + `<rect x="${cx - 9}" y="${a}" width="18" height="${Math.max(2, b - a)}" fill="${j.spot >= j.open ? "#fff" : "#000"}" stroke="#000" stroke-width="3" paint-order="stroke"/>`; }
   return dySvg(W, H, g, `High of day 80 percent ${dyP(R0[0].high)}, low of day 80 percent ${dyP(R0[0].low)}`);
 }
 function dySetup(s, unit) {
   const W = 360, H = 270, up = s.side === "LONG", lo = Math.min(s.stop, s.target), hi = Math.max(s.stop, s.target), y = v => 24 + (hi - v) / (hi - lo) * (H - 48), e = y(s.entry), st = y(s.stop), t = y(s.target), x = 130, d = up ? 1 : -1;
-  const box = (a, b, c) => dyB(x, Math.min(a, b), 122, Math.abs(a - b), c, .3), mid = (a, b) => (a + b) / 2 + 6;
-  let g = box(e, t, DYG) + box(e, st, DYR) + dyL(0, t, 252, t, DYG, 2) + dyL(0, st, 252, st, DYR, 2) + dyL(0, e, 252, e, "#fff", 2);
+  const box = (a, b, c, o) => dyB(x, Math.min(a, b), 122, Math.abs(a - b), c, o);
+  let g = box(e, t, "#fff", .26) + box(e, st, DYS, .38) + dyL(0, t, 252, t, DYG, 2) + dyL(0, st, 252, st, DYR, 2, "7 5") + dyL(0, e, 252, e, "#fff", 2);
   const k = Math.max(16, Math.abs(e - t) * .28), from = s.kind === "fade" ? -d : d;          // a fade comes back to the level, a break pushes through it
   const pre = [1, .8, .95, .5, .6, .22, 0].map((f, i) => [10 + 17 * i, Math.max(8, Math.min(H - 8, e + from * k * f))]);
   const run = [[112, e], [140, e + (st - e) * .35], [157, e + (t - e) * .15], [174, e + (t - e) * .4], [191, e + (t - e) * .32], [208, e + (t - e) * .7], [225, e + (t - e) * .62], [242, t]];
@@ -81,9 +83,9 @@ function dyMap(j) {
   const t = dySpread([...L.map(([x]) => y(x.price)), y(j.spot)], 36, 20, H - 20), now = t.pop();
   let g = "";
   L.forEach(([x, s], i) => {
-    const c = s > 0 ? DYR : DYG, ly = y(x.price);
-    g += (x.main ? dyB(0, t[i] - 17, W, 35, DYA, .16) : "") + dyL(150, ly, 226, ly, x.main ? DYA : c, x.main ? 4 : 2.5) + dyL(226, ly, 240, t[i], "#555", 1) + dyT(244, t[i] + 6, dyP(x.price), { b: 1, s: 18, c: x.main ? DYA : "#fff" })
-      + dyL(150, ly, 140, t[i], "#555", 1) + dyT(136, t[i] - 1, x.names[0].slice(0, 20), { a: "end", s: 12.5, b: x.main }) + dyT(136, t[i] + 14, x.names[1] ? "+ " + x.names[1].slice(0, 18) : x.main ? "Main level" : "", { a: "end", s: 11, c: "#9a9a9a" });
+    const c = "#8c8c8c", ly = y(x.price);
+    g += (x.main ? dyB(0, t[i] - 17, 138, 35, "#fff") + dyB(241, t[i] - 17, W - 241, 35, "#fff") : "") + dyL(150, ly, 226, ly, x.main ? DYA : c, x.main ? 4 : 2.5) + dyL(226, ly, 240, t[i], "#555", 1) + dyT(244, t[i] + 6, dyP(x.price), { b: 1, s: 18, c: x.main ? "#000" : "#fff" })
+      + dyL(150, ly, 140, t[i], "#555", 1) + dyT(136, t[i] - 1, x.names[0].slice(0, 20), { a: "end", s: 12.5, b: x.main, c: x.main ? "#000" : "#E6E6E6" }) + dyT(136, t[i] + 14, x.names[1] ? "+ " + x.names[1].slice(0, 18) : x.main ? "Main level" : "", { a: "end", s: 11, c: x.main ? "#333" : "#9a9a9a" });
   });
   const py = y(j.spot);
   g += `<circle cx="188" cy="${py}" r="6" fill="#fff"/>` + dyL(196, py, 240, now, "#777", 1, "3 3") + dyT(244, now + 5, "Now " + dyP(j.spot), { s: 13 });
@@ -96,34 +98,45 @@ function dyLevel(x, up, unit, next, back) {
     return dySvg(100, 92, dyL(0, ly, 100, ly, DYA, 2) + dyCandles(p, 7), brk ? "Break" : "Hold"); };
   const go = (v, f) => v == null ? f : dyP(v), lean = { HOLD: "Should hold", BREAK: "Should break", CHOP: "Could go either way" }[x.call];
   return `<div class="dy-lv${x.main ? " main" : ""}"><div class="dy-lvh"><b>${dyP(x.price)}</b><span>${esc(x.names.slice(0, 2).join(" + "))}</span><em>${lean}</em></div>
-    <div class="dy-two"><figure class="${x.call === "HOLD" ? "on" : ""}">${pic(false)}<figcaption>Holds: <b style="color:${up ? DYR : DYG}">${up ? "short" : "long"}</b> to ${go(back, "the middle")}</figcaption></figure>
-    <figure class="${x.call === "BREAK" ? "on" : ""}">${pic(true)}<figcaption>Breaks: <b style="color:${up ? DYG : DYR}">${up ? "long" : "short"}</b> to ${go(next, "open air")}</figcaption></figure></div></div>`;
+    <div class="dy-two"><figure class="${x.call === "HOLD" ? "on" : ""}">${pic(false)}<figcaption>Holds: <b>${up ? "short" : "long"}</b> to ${go(back, "the middle")}</figcaption></figure>
+    <figure class="${x.call === "BREAK" ? "on" : ""}">${pic(true)}<figcaption>Breaks: <b>${up ? "long" : "short"}</b> to ${go(next, "open air")}</figcaption></figure></div></div>`;
+}
+
+const dyUsd = (v, n) => `$${fmt(v, 0)} ${n === "100 shares" ? "for" : "a"} ${n}`;
+// The same sheet in QQQ prices: every NQ price divided by what NQ and QQQ really trade at against each other.
+function dyInQqq(j) {
+  const f = (v, k) => v == null ? v : Math.round(v / k * 100) / 100, k = j.ratio, c = j.call, kc = c.ratio || k, ln = x => x && { ...x, price: f(x.price, kc) }, s = j.setup;
+  return { ...j, qqq: true, unit: "QQQ", root: null, spot: j.meta.spot, open: f(j.open, k), high: f(j.high, k), low: f(j.low, k),
+    range: j.range && { ...j.range, rows: j.range.rows.map(r => ({ ...r, high: f(r.high, k), low: f(r.low, k) })) },
+    call: { ...c, bull: ln(c.bull), bear: ln(c.bear), watch: { above: c.watch.above.map(ln), below: c.watch.below.map(ln) } },
+    setup: s && { ...s, entry: f(s.entry, k), stop: f(s.stop, k), target: f(s.target, k), risk: s.risk / k, reward: s.reward / k } };
 }
 
 Object.assign(R, {
   async day() {
-    const j = await api("/analytics/day-sheet", { underlying: S.u, convention: $("conv").value }), c = j.call, s = j.setup, u = j.unit;
+    const raw = await api("/analytics/day-sheet", { underlying: S.u, convention: $("conv").value }), both = raw.root === "NQ" && S.u === "QQQ", j = both && S.dyq ? dyInQqq(raw) : raw, c = j.call, s = j.setup, u = j.unit;
     const d = new Date(j.day + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" });
     const type = { range: "Range day: fade the edges", trend: "Trend day: trade the breaks", either: "Range or trend: wait for the first break" }[c.type];
     const st = { above: ["Price is above the bull line", DYG], below: ["Price is below the bear line", DYR], back: ["Broke a line, now back inside", DYN], between: ["No break yet", DYN] }[j.status];
-    const past = [[c.bull, "above", DYG], [c.bear, "below", DYR]].filter(([x]) => x && x.past).map(([x, w, col]) => `<div><b style="color:${col}">${Math.round(x.past.held * 100)}%</b><span>closed ${w} it, of ${x.past.n} past days that got this far</span></div>`).join("");
+    const past = [[c.bull, "above", DYG], [c.bear, "below", DYR]].filter(([x]) => x && x.past).map(([x, w, col]) => `<div><b>${Math.round(x.past.held * 100)}%</b><span>closed ${w} it, of ${x.past.n} past days that got this far</span></div>`).join("");
     const a = c.watch.above, b = c.watch.below, px = x => x ? x.price : null, r80 = j.range && j.range.rows[0], rec = j.record;
     const lv = [...a.map((x, i) => dyLevel(x, true, u, px(a[i + 1]), px(a[i - 1] || b[0]))).reverse(), ...b.map((x, i) => dyLevel(x, false, u, px(b[i + 1]), px(b[i - 1] || a[0])))];
-    const mult = { NQ: [["MNQ", 2], ["NQ", 20]], ES: [["MES", 5], ["ES", 50]] }[j.root] || [];
-    $("view").innerHTML = panel(`Day sheet, ${d}`, j.meta, `<div class="dy">
+    const mult = j.qqq ? [["100 shares", 100]] : { NQ: [["MNQ", 2], ["NQ", 20]], ES: [["MES", 5], ["ES", 50]] }[j.root] || [];
+    $("view").innerHTML = panel(`Day sheet, ${d}`, j.meta, `${both ? `<div class="dy-sw" role="group" aria-label="Prices"><button data-dyq="0" class="${j.qqq ? "" : "on"}">NQ</button><button data-dyq="1" class="${j.qqq ? "on" : ""}">QQQ</button></div>` : ""}<div class="dy">
       ${j.early_close ? '<div class="dy-warn">Early close today at 1:00 PM. The day range is already shrunk for it.</div>' : ""}
       ${j.events.filter(e => e.importance === "high").map(e => `<div class="dy-warn">${esc(e.name)}${e.time ? " at " + hm12("2000-01-01 " + e.time) : ""}. Levels break easier around it.</div>`).join("")}
-      ${j.root ? "" : note(`These are ${u} prices. They turn into NQ as soon as a real NQ quote is in.`)}
+      ${j.root || j.qqq ? "" : note(`These are ${u} prices. They turn into NQ as soon as a real NQ quote is in.`)}
       <section><h3>Bull or bear</h3>${dyDial(c)}<p class="dy-c">${c.side === "NONE" ? "" : c.strength + " lean. "}${type}.</p>${dyVotes(c)}
         <p class="hint">${j.locked ? `Locked at ${hm12("2000-01-01 " + c.at)}.` : "Updates until 9:30, then locks."} ${rec.n ? `Right on ${rec.right} of ${rec.n} days so far.` : "Its record starts with today."}</p></section>
-      <section><h3>Where it changes</h3>${dyFlip(j)}${st ? `<p class="dy-c" style="color:${st[1]}"><b>${st[0]}</b></p>` : ""}<p class="hint">A break is a 5-minute close past the line, not a wick.</p>${past ? `<div class="dy-past">${past}</div>` : ""}</section>
-      <section><h3>High and low of the day</h3>${j.range ? `${dyRange(j)}<div class="dy-hl"><div><span>HOD, 80% to 100%</span><b style="color:${DYG}">${dyP(r80.high)} to ${dyP(j.range.rows[3].high)}</b></div><div><span>LOD, 80% to 100%</span><b style="color:${DYR}">${dyP(r80.low)} to ${dyP(j.range.rows[3].low)}</b></div></div>
+      <section><h3>Where it changes</h3>${dyFlip(j)}${st ? `<p class="dy-c"><b>${st[0]}</b></p>` : ""}<p class="hint">A break is a 5-minute close past the line, not a wick.</p>${past ? `<div class="dy-past">${past}</div>` : ""}</section>
+      <section><h3>High and low of the day</h3>${j.range ? `${dyRange(j)}<div class="dy-hl"><div><span>HOD, 80% to 100%</span><b>${dyP(r80.high)} to ${dyP(j.range.rows[3].high)}</b></div><div><span>LOD, 80% to 100%</span><b>${dyP(r80.low)} to ${dyP(j.range.rows[3].low)}</b></div></div>
         <p class="hint">80% means 8 days in 10 stayed inside (${Math.round(j.range.rows[0].check * 100)}% on days it had not seen). 100% is the furthest any of ${fmt(j.range.n)} days went. ${j.open_is_real ? "Fixed from the 9:30 open." : "Moves with price until 9:30, then fixes to the open."}</p>` : note("Loads once the past sessions are in. Give it a minute.")}</section>
-      <section><h3>Best setup</h3>${s ? `<div class="dy-sh"><b style="color:${s.side === "LONG" ? DYG : DYR}">${s.side}</b><span>${s.kind === "fade" ? "at the level" : "on the break"}: ${esc(s.label)}</span><em>Grade ${s.grade}</em></div>${dySetup(s, u)}
-        <div class="dy-rr"><div class="risk" style="flex:1"><span>Risk</span><b>${dyPts(s.risk)} pts</b>${mult.map(([n, m]) => `<i>$${fmt(s.risk * m)} a ${n}</i>`).join("")}</div><div class="rew" style="flex:${Math.min(3, Math.max(1, s.r))}"><span>Reward</span><b>${dyPts(s.reward)} pts</b>${mult.map(([n, m]) => `<i>$${fmt(s.reward * m)} a ${n}</i>`).join("")}</div></div>
+      <section><h3>Best setup</h3>${s ? `<div class="dy-sh"><b>${s.side}</b><span>${s.kind === "fade" ? "at the level" : "on the break"}: ${esc(s.label)}</span><em>Grade ${s.grade}</em></div>${dySetup(s, u)}
+        <div class="dy-rr"><div class="risk" style="flex:1"><span>Risk</span><b>${j.qqq ? "$" + fmt(s.risk, 2) + " a share" : dyPts(s.risk) + " pts"}</b>${mult.map(([n, m]) => `<i>${dyUsd(s.risk * m, n)}</i>`).join("")}</div><div class="rew" style="flex:${Math.min(3, Math.max(1, s.r))}"><span>Reward</span><b>${j.qqq ? "$" + fmt(s.reward, 2) + " a share" : dyPts(s.reward) + " pts"}</b>${mult.map(([n, m]) => `<i>${dyUsd(s.reward * m, n)}</i>`).join("")}</div></div>
         <p class="dy-c"><b>${fmt(s.r, 1)} R.</b> ${pc0(s.chance)} chance price reaches the entry${s.p_win == null ? "" : `, then ${pc0(s.p_win)} that it hits the target first`}.</p>
         ${s.grade === "C" ? note("Grade C is weak. Sitting out is a fine trade too.") : ""}${s.against ? note(`This trades against the ${c.side.toLowerCase()} call. Take it smaller or skip it.`) : ""}${s.far ? note("The target is past the 80% line, so take some off before it.") : ""}` : `<div class="dy-none">NO TRADE</div><p class="dy-c">${esc(j.no_setup)}</p>`}</section>
-      <section class="wide"><h3>Levels to watch at the New York open</h3>${dyMap(j)}${j.traded ? "" : `<p class="hint">Overnight, London and Asia levels ${j.root ? "are not in yet. They come from NQ's own trades on the iPhone app." : "need a real NQ quote."}</p>`}<div class="dy-lvs">${lv.join("")}</div></section>
+      <section class="wide"><h3>Levels to watch at the New York open</h3>${dyMap(j)}${j.traded ? (j.qqq ? `<p class="hint">Overnight, London and Asia prices are NQ trades turned into QQQ, because QQQ trades little at night.</p>` : "") : `<p class="hint">Overnight, London and Asia levels ${j.root ? "are not in yet. They come from NQ's own trades on the iPhone app." : "need a real NQ quote."}</p>`}<div class="dy-lvs">${lv.join("")}</div></section>
       <details class="adv" data-k="dy-rule"><summary>How this is worked out</summary><div class="body"><pre style="white-space:pre-wrap;font:inherit" class="dim">${esc(j.rule)}</pre></div></details></div>`);
+    document.querySelectorAll("[data-dyq]").forEach(x => x.onclick = () => { S.dyq = x.dataset.dyq === "1"; saveUI(); R.day(); });
   },
 });

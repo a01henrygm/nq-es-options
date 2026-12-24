@@ -40,7 +40,7 @@ def register(app, h, q):
         else:
             sigma, out["range"] = (c["sig_open"] or 0.01 * base) * k, None
         S = sigma * ratio
-        out["sigma"] = round(S, 1)
+        out["sigma"], out["ratio"] = round(S, 1), ratio
         # the levels
         lm = q.level_map(u, convention, 40)
         state = lm["regime"]["state"]
@@ -66,7 +66,7 @@ def register(app, h, q):
             b = ds.after_break(hist, abs(x["price"] - F(base)) / F(base), side, k) if hist and side * (x["price"] - F(base)) > 0 else None
             return {"price": x["price"], "names": x["names"], "past": b}
         made.update(bull=line(up, 1), bear=line(dn, -1), type={"long": "range", "short": "trend"}.get(state, "either"), watch={s: [pick(x) for x in a] for s, a in w.items()},
-                    unit=out["unit"], conv=convention)
+                    unit=out["unit"], conv=convention, ratio=ratio)
         call, locked = ds.keep(h.db, u, day, now, made) if same or not live else (made, False)
         if call.get("unit") != out["unit"] or call.get("conv") != convention:     # locked in other prices (no NQ quote then) or with the other dealer setting
             call, locked = made, False
