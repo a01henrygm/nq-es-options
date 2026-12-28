@@ -839,12 +839,31 @@ const R = {
   },
   async status() {
     const s = await api("/status");
+    const alp = s.available_sources.find(n => n.name === "alpaca"), ak = S.ak = S.ak || { key: "", secret: "", msg: "" };
+    const alpaca = !alp || !s.can_connect_alpaca ? "" : `<div class="panel" id="alpaca"><h2>Alpaca ${alp.enabled ? '<span class="badge ok">on</span>' : '<span class="badge unavailable">not set up</span>'}</h2>
+      <p>${alp.enabled ? "Pick it under Settings, Data source. Cboe keeps running beside it." : "A second free data source. Make a free account at <b>app.alpaca.markets</b>, open <b>Paper trading</b>, create <b>API keys</b> and paste both here. The same keys as on your iPhone work."}</p>
+      <p class="dim">QQQ and SPX options, close to the real quotes but not exact. No NDX. NQ is the traded price from Yahoo, about 10 minutes late.</p>
+      <div class="row"><input id="ak_key" placeholder="Key" autocomplete="off" spellcheck="false" value="${esc(ak.key)}"><input id="ak_secret" type="password" placeholder="Secret" autocomplete="off" value="${esc(ak.secret)}"><button class="go" id="ak_go">${alp.enabled ? "Change keys" : "Connect Alpaca"}</button></div>
+      <p class="hint" id="ak_msg">${esc(ak.msg || "The keys stay on this computer and go only to Alpaca.")}</p></div>`;
     const rows = Object.entries(s.underlyings).map(([u, v]) => `<tr><td>${esc(u)}</td><td><span class="badge ${esc(v.data_status)}">${esc(stTxt(v.data_status, v.snapshot_source_timestamp))}</span></td><td>${et(v.snapshot_source_timestamp)}</td><td>${et(v.last_attempt)}</td><td>${et(v.last_success)}</td><td>${et(v.last_new_data)}</td><td>${v.consecutive_failures}</td><td>${v.last_error ? esc(v.last_error.kind + ": " + v.last_error.message) : ""}</td></tr>`).join("");
     $("view").innerHTML = `<div class="panel"><h2>System status</h2><p>Data sources: ${s.available_sources.map(n => `<b>${esc(n.label)}</b> ${n.enabled ? '<span class="badge ok">on</span>' : `<span class="badge unavailable">off</span> <span class="dim">${esc(n.reason)}</span>`}`).join(" &nbsp; ")}. Showing: <b>${esc(s.source)}</b>.</p><p>Provider: <b>${esc(s.provider)}</b>. ${s.requires_key ? `API key configured: <b>${s.api_key_configured ? "yes" : "NO"}</b>. ` : "No API key needed for this provider. "}Data timing: <b>${esc(s.options_plan)}</b>. Market: <span class="badge ${esc(s.market_state)}">${esc(s.market_state)}</span> (${esc(s.now_et)}). Next open: ${et(s.next_open_et)}. Polling every ${s.poll_seconds}s (slower when closed).</p>
       <table><tr><th>Underlying</th><th>Data</th><th>Source time</th><th>Last attempt</th><th>Last success</th><th>Last new data</th><th>Failures</th><th>Last error</th></tr>${rows}</table>
-      <h3>Recent provider errors</h3><table><tr><th>Time</th><th>Underlying</th><th>Kind</th><th>Message</th></tr>${s.recent_errors.map(e => `<tr><td>${et(e.at)}</td><td>${esc(e.underlying)}</td><td>${esc(e.kind)}</td><td>${esc(e.message)}</td></tr>`).join("") || "<tr><td colspan=4>None</td></tr>"}</table></div>`;
+      <h3>Recent provider errors</h3><table><tr><th>Time</th><th>Underlying</th><th>Kind</th><th>Message</th></tr>${s.recent_errors.map(e => `<tr><td>${et(e.at)}</td><td>${esc(e.underlying)}</td><td>${esc(e.kind)}</td><td>${esc(e.message)}</td></tr>`).join("") || "<tr><td colspan=4>None</td></tr>"}</table></div>${alpaca}`;
+    if (!$("ak_go")) return;
+    $("ak_key").oninput = e => { ak.key = e.target.value; }; $("ak_secret").oninput = e => { ak.secret = e.target.value; };
+    $("ak_go").onclick = async () => {
+      const b = $("ak_go"); b.disabled = true; $("ak_msg").textContent = "Checking with Alpaca...";
+      try {
+        const r = await fetch("/api/alpaca/keys", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key: ak.key, secret: ak.secret }) });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(typeof j.detail === "string" ? j.detail : "Alpaca could not be connected.");
+        S.ak = { key: "", secret: "", msg: "Connected. The first download takes about a minute." };
+        srcMenu((await api("/status")).available_sources); render();
+      } catch (e) { ak.msg = e.message; $("ak_msg").textContent = e.message; b.disabled = false; }
+    };
   },
 };
+const srcMenu = list => { $("src").innerHTML = list.map(n => `<option value="${n.name}" ${n.enabled ? "" : "disabled"}>${esc(n.label)}${n.enabled ? "" : " (not set up)"}</option>`).join(""); $("src").value = S.src; };
 
 async function bars(path, title, ytitle, extra) {
   const j = await api(path, base()), d = j.data, K = d.strikes.map(s => s.strike);
@@ -1179,8 +1198,7 @@ async function boot() {
   try {
     const st0 = await api("/status"), saved = localStorage.getItem("src");
     S.src = saved && st0.available_sources.some(n => n.name === saved && n.enabled) ? saved : st0.default_source;
-    $("src").innerHTML = st0.available_sources.map(n => `<option value="${n.name}" ${n.enabled ? "" : "disabled"}>${esc(n.label)}${n.enabled ? "" : " (not set up)"}</option>`).join("");
-    $("src").value = S.src;
+    srcMenu(st0.available_sources);
     $("src").onchange = async () => { S.src = $("src").value; localStorage.setItem("src", S.src); await useSource(); render(); };
     $("u").onchange = async () => { S.u = $("u").value; await loadExps(); render(); };
     await useSource();

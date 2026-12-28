@@ -33,6 +33,14 @@ Symbols differ by source: Cboe uses `_NDX` and `_SPX`; Massive uses `QQQ` and `S
 index options). Set them with `CBOE_UNDERLYINGS` and `MASSIVE_UNDERLYINGS` in `.env`. Futures prices and the basis you type
 on the Levels tab are shared by both sources.
 
+## New in 1.51.0
+
+- **Alpaca on the computer.** The iPhone app's free data source is now in the Mac and Windows app too, next to Cboe. Paste your Alpaca Paper trading keys on
+  the **Data status** tab, then pick Alpaca under Settings, Data source. QQQ and SPX options, close to exact, no NDX. NQ is the traded price from Yahoo (about ten
+  minutes late), measured against QQQ, as on the phone. Cboe stays the default and each source keeps its own history.
+- **Futures contracts roll by themselves.** When the contract in the settings has expired, the app moves to the one trading now (NQH27 and ESH27 today). A price
+  or basis you typed before the old one expired is no longer used: save a new one, or the fair value from the option chain is used.
+
 ## New in 1.50.1
 
 - **Vol surface** is one smooth sheet with no holes. Prices and dates without a quote are filled in from the quotes around them, and tapping a point says so.

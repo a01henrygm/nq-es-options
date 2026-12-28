@@ -64,6 +64,13 @@ def contract_expiry(code: str, today: date | None = None) -> date | None:
     return _third_friday(yr, MONTH_CODES[rest[0]])
 
 
+def before_roll(entered: datetime | None, today: date) -> bool:
+    """True for a price or basis entered on or before the last quarterly expiry: it belongs to a contract that no longer trades."""
+    from ..timeutil import to_et
+    last = max(d for y in (today.year - 1, today.year) for m in (3, 6, 9, 12) if (d := _third_friday(y, m)) < today)
+    return entered is not None and to_et(entered).date() <= last
+
+
 def roll_status(code: str, today: date | None = None, warn_days: int = 8) -> dict:
     today = today or date.today()
     exp = contract_expiry(code, today)

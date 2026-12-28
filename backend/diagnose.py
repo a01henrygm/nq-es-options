@@ -134,6 +134,15 @@ def main():
         if not n["enabled"]:
             print(f"[{n['label']}] skipped: {n['reason']}\n")
     for name, st in sources.items():
+        if name == "alpaca":
+            from .alpaca_feed import check_keys
+            from .providers.base import ProviderError
+            try:
+                check_keys(st.api_key, st.api_secret)
+                print("[Alpaca] keys accepted.\n")
+            except ProviderError as e:
+                print(f"[Alpaca] {e}\n")
+            continue
         print("=" * 60)
         samples[name] = diagnose_cboe(st) if name == "cboe" else diagnose_massive(st)
         print()

@@ -15,10 +15,9 @@ class PhoneEngine:
     def __init__(self, folder: str, clock=None, underlyings=("QQQ", "_SPX"), strike_window: float = 0.08):
         os.environ["NQES_DATA_DIR"], os.environ["NQES_STANDALONE"] = folder, "1"
         from .api import create_app
-        from .collector import Collector
         from .config import Settings
         from .database import Database
-        from .providers.alpaca import AlpacaProvider, front_contract
+        from .providers.alpaca import front_contract
         from .services.events_seed import seed_events
         from .timeutil import to_et, utcnow
         self.clock = clock or utcnow
@@ -27,17 +26,23 @@ class PhoneEngine:
                           retention_snapshots=40, db_path=Path(folder) / "phone.db",
                           futures_contracts={r: front_contract(r, today) for r in ("NQ", "ES")})
         self.db = Database(self.s.db_path)
-        self.provider = AlpacaProvider(self.s, self.clock)
-        self.col = Collector(self.s, self.provider, self.db, self.clock)
-        self.col.wide = {}                                       # {symbol: (time, contracts)} for the surface only
+        self._setup()
         seed_events(self.db)
-        self.px, self.bars_at = {}, None
-        self.qmin = {}                                            # QQQ's traded price by minute, to set beside NQ's
         if self.db.get_meta("nq_source") != "traded":             # earlier versions estimated NQ from the index: none of that is kept
             with self.db.conn() as c:
                 c.execute("DELETE FROM prices WHERE symbol='NQ'")
             self.db.set_meta("nq_source", "traded")
         self.app = create_app(self.s, self.db, self.col, self.clock, source_notes=[{"name": "alpaca", "label": LABEL, "enabled": True, "reason": ""}])
+
+    def _setup(self):
+        """Everything after settings and database; the computer app's Alpaca feed (alpaca_feed.py) starts here too."""
+        from .collector import Collector
+        from .providers.alpaca import AlpacaProvider
+        self.provider = AlpacaProvider(self.s, self.clock)
+        self.col = Collector(self.s, self.provider, self.db, self.clock)
+        self.col.wide = {}                                       # {symbol: (time, contracts)} for the surface only
+        self.px, self.bars_at = {}, None
+        self.qmin = {}                                            # QQQ's traded price by minute, to set beside NQ's
 
     # ---- downloads ----
     def spot_url(self):

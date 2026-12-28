@@ -1,16 +1,19 @@
 """FastAPI endpoints. The browser only talks to these; the provider key never leaves the backend."""
 from __future__ import annotations
 import contextvars
+import os
+import re
 from datetime import datetime, time as dtime, timedelta
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from .config import Settings, ROOT
 from .database import Database
+from .providers.base import ProviderError
 from .services import analytics as an
 from .services import market
 from .services import flows as fl
@@ -21,10 +24,15 @@ from .services.regime import compute_regime
 from .services.importance import RULE as IMPORTANCE_RULE, QUOTA_RULE, make_zones, parse_quota, score_levels, select_by_quota
 from .services.levels import RELIABILITY_RULE, build_levels
 from .services import reactions as rx
-from .services.mapping import (FUTURES_FOR, INDEX_GROUP, SAME_SCALE, PricePoint, evaluate_methods, map_level, map_with_typed_basis, pair_observations, roll_status)
+from .services.mapping import (FUTURES_FOR, INDEX_GROUP, SAME_SCALE, PricePoint, before_roll, evaluate_methods, map_level, map_with_typed_basis, pair_observations, roll_status)
 from .timeutil import iso, parse_ts, to_et, utcnow
 
 CONVENTIONS = list(an.SIGNS)
+
+
+class AlpacaKeys(BaseModel):
+    key: str
+    secret: str
 
 
 class CustomLevel(BaseModel):
@@ -62,6 +70,7 @@ def create_app(primary_settings: Settings, primary_db: Database, primary_collect
     default_name = primary_settings.provider
     sources = {default_name: (primary_settings, primary_db, primary_collector)}
     sources.update(extra_sources or {})
+    app.state.sources = sources
     notes = source_notes or [{"name": n, "label": n, "enabled": True, "reason": ""} for n in sources]
     current = contextvars.ContextVar("source", default=default_name)
     # "as of" a stored snapshot: lets the level tracker replay the day's stored snapshots through the same code, so every level
@@ -111,12 +120,17 @@ def create_app(primary_settings: Settings, primary_db: Database, primary_collect
                 why = ("A file was downloaded but it contained no underlying price that the app could read. Run diagnose.bat and "
                        "send logs\\diagnose_sample.json so the field name can be added.")
             elif st.get("last_attempt") is None:
-                why = ("The first download has not finished yet. Cboe's files are large and can take up to a minute. "
+                why = ("The first download has not finished yet. It can take up to a minute. "
                        "Wait a little, then press Refresh now.")
             else:
                 why = "The last download finished but returned nothing usable. Check the Status tab and logs\\app.log."
             raise HTTPException(503, {"available": False, "reason": why, "last_error": st.get("last_error")})
         return snap
+
+    def saved_price(symbol):
+        """The futures price or basis on file, unless it was entered for a contract that has expired since."""
+        row = db.latest_price(symbol)
+        return None if row and before_roll(parse_ts(row["retrieved_at"]), to_et(now_fn()).date()) else row
 
     def meta(snap, extra=None):
         now = now_fn()
@@ -187,12 +201,35 @@ def create_app(primary_settings: Settings, primary_db: Database, primary_collect
                       "snapshot_source_timestamp": iso(snap.source_ts) if snap else None,
                       "data_status": fr.status if fr else "unavailable", "freshness": fr.to_dict() if fr else None,
                       "spot": snap.spot if snap else None}
-        return {"source": current.get(), "default_source": default_name, "available_sources": notes,
+        return {"source": current.get(), "default_source": default_name, "available_sources": notes, "can_connect_alpaca": hasattr(app.state, "connect_alpaca"),
                 "provider": settings.provider, "requires_key": settings.requires_key,
                 "api_key_configured": settings.key_configured if settings.requires_key else None, "options_plan": settings.options_plan,
                 "market_state": market.market_state(now), "now_et": to_et(now).strftime("%Y-%m-%d %H:%M:%S %Z"),
                 "next_open_et": to_et(market.next_open(now)).isoformat(), "poll_seconds": settings.poll_seconds,
                 "underlyings": per, "recent_errors": db.recent_errors(10)}
+
+    @app.post("/api/alpaca/keys")
+    def alpaca_keys(k: AlpacaKeys, request: Request):
+        """Checks the pair with Alpaca, keeps it in .env on this computer and turns the source on. The keys are never sent back."""
+        if (request.client.host if request.client else "") not in ("127.0.0.1", "::1", "localhost", "testclient"):
+            raise HTTPException(403, "The Alpaca keys can only be saved on the computer itself.")
+        go = getattr(app.state, "connect_alpaca", None)
+        if not go:
+            raise HTTPException(404, "Not available here.")
+        from . import alpaca_feed as af
+        from .api_more import env_set
+        from .config import DATA
+        key, secret = k.key.strip(), k.secret.strip()
+        if not re.fullmatch(r"[A-Za-z0-9]{10,64}", key) or not re.fullmatch(r"[A-Za-z0-9/+=_\-]{20,128}", secret):
+            raise HTTPException(422, "Those do not look like Alpaca keys. Copy the Key and the Secret from Paper trading, API keys.")
+        try:
+            af.check_keys(key, secret)
+        except ProviderError as e:
+            raise HTTPException(422 if e.kind == "auth" else 502, str(e)) from None
+        env_set(DATA / ".env", {"ALPACA_KEY_ID": key, "ALPACA_SECRET_KEY": secret})
+        os.environ["ALPACA_KEY_ID"], os.environ["ALPACA_SECRET_KEY"] = key, secret
+        go(key, secret)
+        return {"saved": True}
 
     @app.get("/api/markets")
     def markets():
@@ -200,7 +237,7 @@ def create_app(primary_settings: Settings, primary_db: Database, primary_collect
         for u in settings.underlyings:
             snap = (((collector.state.get(u) if collector else None) or {}).get("snapshot")) or db.load_snapshot(u)
             root = FUTURES_FOR.get(u)
-            fp = db.latest_price(root) if root else None
+            fp = saved_price(root) if root else None
             out[u] = {"spot": snap.spot if snap else None, "spot_timestamp": iso(snap.spot_ts) if snap else None,
                       "data_status": classify(snap.spot_ts, now, settings.options_plan).status if snap else "unavailable",
                       "futures_root": root, "futures_price": fp,
@@ -371,7 +408,7 @@ def create_app(primary_settings: Settings, primary_db: Database, primary_collect
         m, _, now = meta(snap)
         rows, spot = an.moves_table(snap.contracts, snap.spot, now, n), snap.spot
         root = FUTURES_FOR.get(u)
-        brow = db.latest_price(f"{root}_BASIS") if root and u in SAME_SCALE else None
+        brow = saved_price(f"{root}_BASIS") if root and u in SAME_SCALE else None
         offset = brow["price"] if brow else None
         for r in rows:
             for k in ("straddle", "sd1", "sd2"):
@@ -549,13 +586,13 @@ def create_app(primary_settings: Settings, primary_db: Database, primary_collect
                     return r
                 return via, {**sinfo, "futures_root": root, "via": sib, "etf_ratio": k,
                              "note": f"{u} levels go through the {sib.lstrip('_')} data: {u} x {k:.4f}, then the {sib.lstrip('_')} to {root} conversion."}
-        row = db.latest_price(root)
+        row = saved_price(root)
         contract = settings.futures_contracts.get(root, "")
         mapping["roll"] = roll_status(contract, now.date())
         base = PricePoint(u, snap.spot, snap.spot_ts, snap.provider)
         diag = evaluate_methods(pair_observations(db.price_history(u), db.price_history(root)))
         mapping["diagnostics"] = diag
-        brow = db.latest_price(f"{root}_BASIS")
+        brow = saved_price(f"{root}_BASIS")
         if brow:
             mapping["typed_basis"] = {"value": brow["price"], "entered_at": brow["retrieved_at"],
                                       "age_minutes": (now - parse_ts(brow["retrieved_at"])).total_seconds() / 60}
@@ -659,14 +696,14 @@ def create_app(primary_settings: Settings, primary_db: Database, primary_collect
         cut = iso(datetime.combine(day, dtime(0, 0), tzinfo=to_et(snap.retrieved_at).tzinfo))
         r = db.latest_metric_before(u, "oi_contracts", cut)
         if r and r["detail"]:
-            key = (u, r["t"])
+            key = (settings.provider, u, r["t"])
             if key not in _poi:
                 _poi.clear()
                 _poi[key] = {t: v for t, v in r["detail"]}
             return _poi[key], r["t"]
         for row in db.list_snapshots(u, 500):                  # fallback: an older full snapshot from an earlier day, if one is still stored
             if to_et(parse_ts(row["retrieved_at"])).date() < day:
-                key = (u, "snap", row["id"])
+                key = (settings.provider, u, "snap", row["id"])
                 if key not in _poi:
                     old = db.load_snapshot(u, row["id"])
                     _poi.clear()
@@ -772,7 +809,7 @@ def create_app(primary_settings: Settings, primary_db: Database, primary_collect
         value = c.value
         if c.units == "futures":
             root = FUTURES_FOR.get(u)
-            brow = db.latest_price(f"{root}_BASIS") if root else None
+            brow = saved_price(f"{root}_BASIS") if root else None
             if not brow or u not in SAME_SCALE:
                 raise HTTPException(422, f"To enter a {root or 'futures'} price, this symbol must be an index (like _NDX) and you must save a basis first.")
             value = c.value - brow["price"]
@@ -827,7 +864,7 @@ def create_app(primary_settings: Settings, primary_db: Database, primary_collect
         snap = snapshot(u)
         m, fr, now = meta(snap, {"convention": convention})
         root = FUTURES_FOR.get(u)
-        brow = db.latest_price(f"{root}_BASIS") if root and u in SAME_SCALE else None
+        brow = saved_price(f"{root}_BASIS") if root and u in SAME_SCALE else None
         return {"meta": m, "data": regime_for(u, snap, fr, now, convention), "futures_root": root, "futures_offset": brow["price"] if brow else None}
 
     @app.get("/api/analytics/bias-overview")
@@ -849,7 +886,7 @@ def create_app(primary_settings: Settings, primary_db: Database, primary_collect
             rg = regime_for(u, snap, fr, now, convention, [x for x in lv if x.get("low") is not None])
             zone = lambda cat: next(({"low": x["low"], "high": x["high"], "center": x["value"]} for x in lv if x["category"] == cat), None)
             root = base["futures_root"]
-            brow = db.latest_price(f"{root}_BASIS") if root and u in SAME_SCALE else None
+            brow = saved_price(f"{root}_BASIS") if root and u in SAME_SCALE else None
             lean = 1 if d["verdict"].startswith("Leans bull") else -1 if d["verdict"].startswith("Leans bear") else 0
             rows.append({**base, "available": True, "usable": m["data_status"] not in ("stale", "no_source_time", "unavailable"), "data_status": m["data_status"],
                          "source_timestamp": m["source_timestamp"], "spot": snap.spot, "verdict": d["verdict"], "lean": lean, "score": d["score"],

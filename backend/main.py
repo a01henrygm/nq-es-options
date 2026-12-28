@@ -6,6 +6,7 @@ import socket
 import sys
 import threading
 import webbrowser
+from dataclasses import replace
 
 import httpx
 import uvicorn
@@ -13,12 +14,14 @@ import uvicorn
 from .api import create_app
 from .collector import Collector
 from .extras import Extras
-from .config import DATA, load_sources
+from .config import DATA, load_source, load_sources
 from .database import Database
 from .security import LOOPBACK, exposure_problem
 from .services.events_seed import seed_events
+from .timeutil import parse_ts
 from .providers.cboe import CboeProvider
 from .providers.massive import MassiveProvider
+from .alpaca_feed import AlpacaFeed
 
 
 class RedactKey(logging.Filter):
@@ -49,12 +52,32 @@ def build():
     built = {}
     for name, st in sources.items():
         db = Database(st.db_path)
-        built[name] = (st, db, Collector(st, CboeProvider(st) if name == "cboe" else MassiveProvider(st), db))
+        built[name] = (st, db, AlpacaFeed(st, db) if name == "alpaca" else Collector(st, CboeProvider(st) if name == "cboe" else MassiveProvider(st), db))
     ps, pdb, pcol = built[default]
     seed_events(pdb)
     extras = Extras(ps, pdb)
     app = create_app(ps, pdb, pcol, extra_sources={k: v for k, v in built.items() if k != default}, source_notes=notes, extras=extras)
-    return s, app, [v[2] for v in built.values()] + ([extras] if ps.extras_enabled else [])
+    running = [v[2] for v in built.values()] + ([extras] if ps.extras_enabled else [])
+
+    def connect_alpaca(key, secret):
+        """Keys typed on the Status tab: swap them into the running feed, or start one. No restart needed."""
+        old = app.state.sources.get("alpaca")
+        if old:
+            old[2].set_keys(key, secret)
+            return
+        st = replace(load_source("alpaca"), api_key=key, api_secret=secret)
+        db = Database(st.db_path)
+        feed = AlpacaFeed(st, db)
+        for root in ("ES", "ES_BASIS"):                                   # what you typed for the other sources counts here too; NQ is measured
+            row = pdb.latest_price(root)
+            if row:
+                db.save_price(root, row["price"], row["source"], parse_ts(row["source_ts"]), parse_ts(row["retrieved_at"]), row["contract"], bool(row["manual"]))
+        app.state.sources["alpaca"] = (st, db, feed)
+        next(n for n in notes if n["name"] == "alpaca").update(enabled=True, reason="")
+        running.append(feed)
+        feed.start()
+    app.state.connect_alpaca = connect_alpaca
+    return s, app, running
 
 
 def probe(host: str) -> str:

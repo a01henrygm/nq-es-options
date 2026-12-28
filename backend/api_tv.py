@@ -83,13 +83,13 @@ def tier_of(ind: str, kind: str) -> int:
 def register(app, h, q, tab_parts):
     lock = threading.Lock()
     running = {"thread": False}
-    ready = {"done": False}
+    ready = set()                                          # each data source has its own database
 
     def db_init():
-        if not ready["done"]:
+        if h.settings.provider not in ready:
             with h.db.conn() as c:
                 c.executescript(SCHEMA)
-            ready["done"] = True
+            ready.add(h.settings.provider)
 
     # ---- gathering one snapshot's levels, in index units -------------------------------------------------------------
     def gather(u, c, light=False):
@@ -324,13 +324,13 @@ def register(app, h, q, tab_parts):
             time.sleep(20)
 
     def start_thread():
-        running["thread"] = True
+        running["thread"], running["provider"] = True, h.settings.provider          # it follows the default data source only
         threading.Thread(target=loop, name="tv-tracker", daemon=True).start()
 
     def sync(u):
         """Pages bring the tracker up to date themselves only when the background tracker is not running (tests, plain server);
         otherwise they read what it has stored, so a long first replay of the day never makes a page wait."""
-        if not running["thread"]:
+        if not running["thread"] or h.settings.provider != running.get("provider"):
             track(u)
 
     app.state.start_tv_tracker = start_thread              # started by main.py and the desktop app next to the collectors
@@ -743,7 +743,7 @@ def register(app, h, q, tab_parts):
             t = parse_ts(r.get("source_ts") or r.get("retrieved_at"))
             if t is None or to_et(t).date() != day or t > cut or r["id"] == getattr(snap, "snapshot_id", None):
                 continue
-            key = (u, r["id"])
+            key = (h.settings.provider, u, r["id"])          # QQQ and SPX come from Cboe and Alpaca, with ids of their own
             if key not in pro_cache:
                 if len(pro_cache) > 6:
                     pro_cache.clear()
