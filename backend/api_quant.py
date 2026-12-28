@@ -647,6 +647,25 @@ def register(app, h):
                 "price": [{"t": iso(t), "price": p} for t, p in c["rows"]], "rule": sk.RULE,
                 "note": "Only areas where at least " + str(min_families) + " different kinds of levels sit within " + f"{tol:,.0f}" + " points of each other are shown. Not backtested."}
 
+    @app.get("/api/analytics/vol-confluence")
+    def vol_confluence(underlying: str, convention: str = "standard"):
+        """The Stack map's areas that the volatility surface agrees with, and what the surface's shape says about the day (1.52.0)."""
+        from .services import vol_confluence as vc
+        sm = stack_map(underlying, convention, 3, 0.05)
+        c = context(h.underlying_ok(underlying), convention)
+        snap, spot = c["snap"], sm["spot"]
+        sigs, smiles = vc.signals(snap.contracts, spot, c["now"])
+        tol = sm["inputs"]["tolerance_points"]
+        areas, alone = vc.confluence(sm["stacks"], sigs, tol)
+        day = vc.day_read(smiles, spot)
+        for x in sigs:
+            x["futures"] = c["conv"](x["price"])
+        if day:
+            day["edges_futures"] = {k: c["conv"](v) for k, v in day["edges"].items()}
+        return {"meta": c["m"], "available": bool(smiles), "reason": None if smiles else "No clean smile yet: too few usable quotes. It fills in when quotes are live.",
+                "spot": spot, "spot_futures": c["spot_f"], "futures_root": c["root"], "areas": areas, "surface_only": alone, "day": day, "tolerance_points": tol,
+                "rule": vc.RULE}
+
     # ---- game plan: every tool votes, the best two or three setups come out -------------------------------------------
     GRADE_ORDER = {"A": 0, "B": 1, "C": 2, "No trade": 3}
 

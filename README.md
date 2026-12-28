@@ -33,6 +33,11 @@ Symbols differ by source: Cboe uses `_NDX` and `_SPX`; Massive uses `QQQ` and `S
 index options). Set them with `CBOE_UNDERLYINGS` and `MASSIVE_UNDERLYINGS` in `.env`. Futures prices and the basis you type
 on the Levels tab are shared by both sources.
 
+## New in 1.52.0
+
+- **Vol surface: Confluence today.** The top of the Vol surface tab lists today's stacked areas that the surface agrees with (IV spikes, vega walls, the skew
+  flip, and 1 / 2 SD edges priced with the skew), in NQ / ES points, and says what the surface's shape prices for the day. Not backtested.
+
 ## New in 1.51.0
 
 - **Alpaca on the computer.** The iPhone app's free data source is now in the Mac and Windows app too, next to Cboe. Paste your Alpaca Paper trading keys on
