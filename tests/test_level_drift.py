@@ -72,3 +72,14 @@ def test_a_zone_flows_ignores_one_bad_reading_and_ends_where_the_level_is():
     assert abs(b["hi"][0] - b["lo"][0] - 30000 * lm.MAX_H) < 0.1    # wide zones are capped
     one = lm.band([t[0].isoformat()], [30000.0])
     assert abs(one["hi"][0] - one["lo"][0] - 30000 * lm.MIN_H) < 0.1
+
+
+def test_a_box_holds_through_noise_and_a_real_shift_starts_a_new_one():
+    t = [(datetime(2026, 10, 14, 14, 0, tzinfo=UTC) + timedelta(minutes=2 * i)).isoformat() for i in range(40)]
+    v = [30000.0 + (i % 3) for i in range(20)] + [30100.0] * 20
+    v[8] = 29700.0
+    b = lm.boxes(t, v)
+    assert len(b) == 2 and b[0]["moved"] is None and b[0]["b"] == b[1]["a"] == t[20] and b[1]["b"] == t[-1]
+    assert abs(b[1]["moved"] - 99) <= 1 and b[1]["lo"] < 30100 < b[1]["hi"]
+    assert len(lm.boxes(t[:23], v[:23])) == 1                      # 4 minutes old: not a shift yet
+    assert len(lm.boxes(t[:1], v[:1])) == 1

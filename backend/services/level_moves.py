@@ -125,6 +125,42 @@ def band(t, v, heights=None):
     return out
 
 
+SHIFT, HOLD = 0.0005, 600              # a box moves once the level has been 0.05% of price (about 14 NQ points) away for 10 minutes
+
+
+def boxes(t, v, heights=None):
+    """A line as boxes (1.55.0): [{a, b, lo, hi, moved}]. A box stays put until the level has really shifted, then a new one starts at the time the
+    shift began; moved = points from the box before (None for the first). A shift newer than 10 minutes is not a new box yet."""
+    s = [datetime.fromisoformat(x).timestamp() for x in t]
+    groups, ref, away = [[0]], v[0], []
+    for i in range(1, len(v)):
+        off = v[i] - ref
+        if abs(off) < SHIFT * ref:
+            groups[-1] += away + [i]                       # it came back: the readings in between were noise
+            away = []
+            continue
+        if away and (v[away[-1]] - ref) * off < 0:         # jumped to the other side: start counting again
+            groups[-1] += away
+            away = []
+        away.append(i)
+        if s[i] - s[away[0]] >= HOLD:
+            ref = median(v[j] for j in away[len(away) // 2:])
+            groups.append(away)
+            away = []
+    groups[-1] += away
+    out = []
+    for n, g in enumerate(groups):
+        near = g[len(g) // 2:] if n and len(g) < 4 else g
+        c = median(v[j] for j in near)
+        k = median(min(MAX_H * v[j], max(MIN_H * v[j], (heights[j] if heights else 0) or 0)) for j in g)
+        end = t[groups[n + 1][0]] if n + 1 < len(groups) else t[-1]
+        if out and abs(c - (out[-1]["lo"] + out[-1]["hi"]) / 2) < SHIFT * c:       # slow drift that adds up to less than a shift: same box
+            out[-1]["b"] = end
+            continue
+        out.append({"a": t[g[0]], "b": end, "lo": round(c - k / 2, 2), "hi": round(c + k / 2, 2), "moved": None if not n else round(c - (out[-1]["lo"] + out[-1]["hi"]) / 2, 2)})
+    return out
+
+
 def _asof(ts, vs, t):
     i = bisect_right(ts, t)
     return vs[i - 1] if i else None

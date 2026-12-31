@@ -33,6 +33,11 @@ Symbols differ by source: Cboe uses `_NDX` and `_SPX`; Massive uses `QQQ` and `S
 index options). Set them with `CBOE_UNDERLYINGS` and `MASSIVE_UNDERLYINGS` in `.env`. Futures prices and the basis you type
 on the Levels tab are shared by both sources.
 
+## New in 1.55.0
+
+- **Level drift: boxes with arrows**, next to flowing zones and lines in the Levels menu. A box stays put until the level has been about 14 NQ points (0.05%) away for 10 minutes. Then a
+  new box starts where the shift began, with an arrow and the points moved. So a shift under way shows as a new box up to 10 minutes later; the name at the right is always the level now.
+
 ## New in 1.54.0
 
 - **Level drift: real NQ candles.** Price is NQ as traded, in 1, 3, 5, 15 or 30 minute candles, from Yahoo's chart of NQ=F (about ten minutes late). It works with Cboe and Alpaca,

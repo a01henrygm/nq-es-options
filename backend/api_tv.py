@@ -576,7 +576,8 @@ def register(app, h, q, tab_parts):
         for x in lines:
             x["v"] = [round(conv(v), 2) for v in x["v"]]
             x["k"] = [round(conv(v), 2) for v in x["k"]] if x["k"] else None
-            x["band"] = lm.band(x["t"], x["v"], [conv(q) - conv(0.0) for q in x.pop("h")] if x.get("h") else None)
+            hs = [conv(q) - conv(0.0) for q in x.pop("h")] if x.get("h") else None
+            x["band"], x["boxes"] = lm.band(x["t"], x["v"], hs), lm.boxes(x["t"], x["v"], hs)
             out.append(lm.finish(x, pser, ago))
         have = {x["fam"] for x in out}
         unit = root if mapped else u.lstrip("_")

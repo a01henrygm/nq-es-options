@@ -20,7 +20,7 @@ Object.assign(R, {
     const head = `<div class="row"><label>Day${sel("dr_day", (j.days || []).map(d => [d, d]), j.day || (j.days || [])[0])}</label>
       <label>Expiries${sel("dr_scope", [["all", "All expiries"], ["0dte", "0DTE only"]], S.drS || "all")}</label>
       <label>Show${sel("dr_range", [["0.5", "Close to price"], ["1", "Wider"], ["2.5", "Everything"]], S.drR || "1")}</label>
-      <label>Levels${sel("dr_style", [["zones", "Flowing zones"], ["lines", "Lines"]], S.drZ || "zones")}</label>
+      <label>Levels${sel("dr_style", [["zones", "Flowing zones"], ["boxes", "Boxes with arrows"], ["lines", "Lines"]], S.drZ || "zones")}</label>
       <label>Price${sel("dr_price", [["candles", "NQ candles"], ["line", "Line"]], S.drP || "candles")}</label>
       ${candleSel("dr_tf")}</div>`;
     const hook = () => {
@@ -45,11 +45,12 @@ Object.assign(R, {
         ${j.missing.length ? `Nothing stored this day for: ${esc(j.missing.join(", "))}.` : ""}</p></div>`;
     hook();
     const half = +(S.drR || 1) / 100, pv = P.v.length ? P.v : show.flatMap(l => l.v), lo0 = Math.min(...pv) * (1 - half), hi0 = Math.max(...pv) * (1 + half);
-    const tx = T.map(etx), LT = show.map(l => l.t.map(etx)), BT = show.map(l => l.band.t.map(etx)), zones = (S.drZ || "zones") === "zones", PT = P.t.map(etx);
+    const tx = T.map(etx), LT = show.map(l => l.t.map(etx)), BT = show.map(l => l.band.t.map(etx)), zones = (S.drZ || "zones") === "zones", asBox = S.drZ === "boxes", PT = P.t.map(etx);
     const CB = (S.drP || "candles") === "candles" ? j.candles || [] : [], CT = CB.map(b => etx(b[0]));
     const upto = (arr, t) => { let a = 0, b = arr.length; while (a < b) { const m = (a + b) >> 1; arr[m] <= t ? a = m + 1 : b = m; } return a; };
     const draw = () => {
-      const zy = (ZOOM[S.tab + ":" + S.u + ":dr1"] || {}).y, lo = zy ? zy[0] : lo0, hi = zy ? zy[1] : hi0, i = S.drI ?? last, now = tx[i], live = i === last, tr = [], tags = [], small = $("dr1").clientWidth < 600, cut = small ? 10 : 18;
+      const zy = (ZOOM[S.tab + ":" + S.u + ":dr1"] || {}).y, lo = zy ? zy[0] : lo0, hi = zy ? zy[1] : hi0, i = S.drI ?? last, now = tx[i], live = i === last, tr = [], tags = [], rects = [], arrows = [], small = $("dr1").clientWidth < 600, cut = small ? 10 : 18;
+      const zx = (ZOOM[S.tab + ":" + S.u + ":dr1"] || {}).x, ends = zx || [CT[0] || tx[0], tx[last]], span = new Date(ends[1]) - new Date(ends[0]) || 1, width = $("dr1").clientWidth - (small ? 164 : 236);
       show.forEach((l, n) => {
         const c = live ? l.t.length : upto(LT[n], now); if (!c) return;
         const x = LT[n].slice(0, c), y = l.v.slice(0, c), here = live ? l.active : upto(LT[n], tx[Math.max(0, i - 3)]) < LT[n].length;
@@ -58,7 +59,15 @@ Object.assign(R, {
           if (q > 1) tr.push({ type: "scatter", mode: "lines", x: B, y: l.band.lo.slice(0, q), line: edge, hoverinfo: "skip", showlegend: false },
             { type: "scatter", mode: "lines", x: B, y: l.band.hi.slice(0, q), line: edge, fill: "tonexty", fillcolor: hexA(l.color, 0.17), hoverinfo: "skip", showlegend: false });
         }
-        const quiet = zones && c > 1;                                         // in a zone the middle is only there to hover
+        if (asBox) l.boxes.forEach(z => {                                      // a box per place the level stayed, an arrow and the points where it shifted
+          const a = etx(z.a); if (!live && a > now) return;
+          const e = etx(z.b), end = !live && e > now ? now : e, mid = (z.lo + z.hi) / 2, from = z.moved == null ? null : mid - z.moved;
+          rects.push({ type: "rect", layer: "below", x0: a, x1: end, y0: z.lo, y1: z.hi, fillcolor: hexA(l.color, 0.17), line: { color: l.color, width: 1.4 } });
+          if (from == null || mid < lo || mid > hi) return;
+          arrows.push({ x: a, y: mid, ax: a, ay: from, xref: "x", yref: "y", axref: "x", ayref: "y", text: "", showarrow: true, arrowhead: 2, arrowsize: 1, arrowwidth: 2, arrowcolor: "#ffffff" });
+          if ((new Date(end) - new Date(a)) / span * width > 34) arrows.push({ x: a, y: mid, xref: "x", yref: "y", xanchor: "left", xshift: 5, text: `<b>${signed(z.moved, 0)}</b>`, showarrow: false, font: { color: "#ffffff", size: 11 }, bgcolor: "rgba(0,0,0,0.6)", borderpad: 1 });
+        });
+        const quiet = (zones || asBox) && c > 1;                                         // in a zone the middle is only there to hover
         tr.push({ type: "scatter", mode: c === 1 ? "markers" : "lines", x, y, name: l.name, line: { color: quiet ? "rgba(0,0,0,0)" : l.color, width: quiet ? 12 : 2, dash: quiet ? "solid" : l.dash }, marker: { color: l.color, size: 5 }, showlegend: false,
           customdata: l.k ? l.k.slice(0, c) : undefined, hovertemplate: `<b>${esc(l.name)}</b> %{y:,.0f}${l.k ? "<br>Biggest strike %{customdata:,.0f}" : ""}<br>%{x}<extra></extra>` });
         const v = y[c - 1];
@@ -76,7 +85,7 @@ Object.assign(R, {
       else for (let k = 1; k < pos.length; k++) pos[k] = Math.max(pos[k], pos[k - 1] + gap);
       const ann = tags.map((t, k) => ({ xref: "paper", x: 1, xanchor: "left", xshift: 6, y: t.v, yanchor: "middle", yshift: pos[k] - px(t.v), text: t.t, showarrow: false, font: { color: t.price ? "#000000" : t.c, size: small ? 10 : 11 }, bgcolor: t.price ? "#ffffff" : "rgba(0,0,0,0.75)", borderpad: 1 }))
         .filter((a, k) => pos[k] > -10 && pos[k] < H + 10);
-      const L = LAY(`${uName(S.u)} levels and price in ${j.units} points (ET)`, { showlegend: false, hovermode: "closest", annotations: ann, margin: { l: small ? 46 : 64, r: small ? 118 : 172, t: 40, b: 50 } });
+      const L = LAY(`${uName(S.u)} levels and price in ${j.units} points (ET)`, { showlegend: false, hovermode: "closest", annotations: arrows.concat(ann), shapes: rects, margin: { l: small ? 46 : 64, r: small ? 118 : 172, t: 40, b: 50 } });
       L.yaxis = Object.assign({}, L.yaxis, { range: [lo0, hi0], tickformat: ",d" });
       L.xaxis = Object.assign({}, L.xaxis, { range: [[tx[0], CT[0] || PT[0]].filter(Boolean).sort()[0], [tx[last], PT[PT.length - 1]].filter(Boolean).sort().pop()], rangeslider: { visible: false } });
       plot("dr1", tr, L, { gate: true });
