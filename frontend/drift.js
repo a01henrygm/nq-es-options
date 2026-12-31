@@ -57,7 +57,7 @@ Object.assign(R, {
       const MK = j.market || { spans: [] }, mk = (S.drM || "on") === "on";
       if (mk) {
         let cur = null;
-        MK.spans.forEach(([a0, b0, q]) => { const a = etx(a0), b = etx(b0); if (!live && a > now) return; cur = [a, b, q];
+        MK.spans.forEach(([a0, b0, q]) => { const a = etx(a0), b = etx(b0); if (!live && a > now) return; cur = [a, !live && b > now ? now : b, q];
           rects.push({ type: "rect", xref: "x", yref: "paper", layer: "below", x0: a, x1: !live && b > now ? now : b, y0: 0, y1: 1, fillcolor: hexA(...DRMK[q]), line: { width: 0 } }); });
         $("dr_reg").innerHTML = MK.spans.length ? MK.names.map((n, q) => `<span class="mchip" style="--c:${DRMK[q][0]}">${esc(n)}</span>`).join("") + (cur ? `<span>${live ? "Latest" : "Then"}: <b>${esc(MK.names[cur[2]])}</b> since ${hm12(cur[0])}, read at ${hm12(cur[1])} ET</span>` : "")
           : j.units === "NQ" && MK.reason ? `<span class="dim">No market type for this day: ${esc(MK.reason)}.</span>` : "";
