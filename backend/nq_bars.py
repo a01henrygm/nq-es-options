@@ -65,6 +65,23 @@ def load(dbs, a: int, b: int) -> tuple[list, int]:
     return [], 1
 
 
+def fives(dbs, a: int, b: int) -> dict:
+    """{5-minute slot: [o, h, l, c]} over several days: the kept minutes, and on the iPhone app its five days of 5-minute candles under today's minutes.
+    The newest candle is left out, it may still be forming."""
+    from .services.day_regime import five
+    out = {}
+    for db in dbs:
+        out.update(five(sorted((int(m), *v) for m, v in json.loads(db.get_meta("nq_5m") or "{}").items() if a <= int(m) < b)))
+    for db in dbs:
+        out.update(five(sorted((int(m), *v) for m, v in json.loads(db.get_meta("nq_bars") or "{}").items() if a <= int(m) < b)))
+    with dbs[0].conn() as c:
+        c.execute(SCHEMA)
+        out.update(five([tuple(r) for r in c.execute("SELECT m,o,h,l,c FROM nq_minutes WHERE m>=? AND m<? ORDER BY m", (a, b))]))
+    if out:
+        out.pop(max(out))
+    return out
+
+
 def measured_ratio(bars, step, prices, last=15, least=5):
     """NQ per index point, MEASURED: NQ's traded price against the index price of the same minute, median of the last shared ones. None with too few.
     prices: [(seconds since 1970, index price)] from the regular session only (the index does not move outside it)."""

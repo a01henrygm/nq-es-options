@@ -30,6 +30,7 @@ from .services import flows as fl
 from .services import quant as qt
 from .services import garch, strat_qs
 from .services import level_moves as lm
+from .services import day_regime as dreg
 from .services import tv_levels as tv
 from .services.level_kinds import CAT, help_for
 from .services.tv_pine import ALL_LV_OFFSET, COMBO_ACT, COMBO_TICKERS, build_script, combo_sec_all, combo_sec_kl
@@ -464,6 +465,24 @@ def register(app, h, q, tab_parts):
         a_, z_ = iso(start + timedelta(hours=9, minutes=31)), iso(datetime.combine(date.fromisoformat(d), market.close_time(date.fromisoformat(d)), tzinfo=ET) - timedelta(minutes=1))
         return bars, step, nq_bars.measured_ratio(bars, step, [(sec(t), p) for t, p in px if a_ <= t < z_ and t <= end])
 
+    fits = {}                                              # the market-type model of a day is fitted once: it only uses the days before it
+
+    def market_type(d):
+        """Quiet / trending / expanding through one day (1.56.0): {"names", "spans": [[start, end, state]], "days"} or {"reason"}."""
+        _a, _b, start = day_bounds(d)
+        m0 = int(start.timestamp() // 60)
+        slots = nq_bars.fives([getattr(h, "primary_db", None) or h.db, h.db], m0 - 16 * 1440, m0 + 1440)
+        rd = dreg.readings(slots)
+        before = [rd[x] for x in sorted(rd) if x < d]
+        key = (d, sum(len(x) for x in before))
+        if key not in fits:
+            fits.clear()
+            fits[key] = dreg.fit(before)
+        if not fits[key]:
+            return {"spans": [], "reason": f"it needs {dreg.MIN_DAYS} earlier sessions of NQ candles, and Q DATA has {len(before)}"}
+        at = lambda m: iso(datetime.fromtimestamp(m * 60, timezone.utc))
+        return {"names": dreg.NAMES, "days": fits[key]["days"], "spans": [[at(x), at(y), s_] for x, y, s_ in dreg.spans(dreg.read(fits[key], rd.get(d, [])))]}
+
     def candle_rows(bars):
         return [[iso(datetime.fromtimestamp(m * 60, timezone.utc)), o_, h_, l_, c_] for m, o_, h_, l_, c_ in bars]
 
@@ -583,7 +602,7 @@ def register(app, h, q, tab_parts):
         unit = root if mapped else u.lstrip("_")
         return {"available": True, "days": days, "day": d, "scope": scope, "units": unit, "mapped": mapped, "method": method, "as_of": end, "times": sorted(seen),
                 "price": {"t": pser[0], "v": [round(v, 2) for v in pser[1]], "traded": bool(bars)},
-                "candles": candle_rows(bars), "candle_minutes": step,
+                "candles": candle_rows(bars), "candle_minutes": step, "market": market_type(d) if bars else {"spans": [], "reason": ""},
                 "families": [{"key": k, "name": n, "lines": sum(1 for x in out if x["fam"] == k)} for k, n in lm.FAMILIES if k in have],
                 "missing": [n for k, n in lm.FAMILIES if k not in have], "lines": out}
 

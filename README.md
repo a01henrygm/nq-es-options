@@ -33,6 +33,13 @@ Symbols differ by source: Cboe uses `_NDX` and `_SPX`; Massive uses `QQQ` and `S
 index options). Set them with `CBOE_UNDERLYINGS` and `MASSIVE_UNDERLYINGS` in `.env`. Futures prices and the basis you type
 on the Levels tab are shared by both sources.
 
+## New in 1.56.0
+
+- **Level drift: market type.** The background is colored by a hidden Markov model on NQ's 5-minute candles, 8:00 AM to 4:00 PM ET: blue quiet, purple trending, red expanding, with an off
+  switch. It learns from up to 8 earlier sessions (it needs 3), judges candle size against what that half hour usually has, and reads each candle with only what was known when it closed,
+  so past colors never change. A change needs two candles in a row. Checked on micro NQ minutes, 765 sessions from Nov 2022 to Nov 2025: in the half hour after red, candles averaged 1.36 times
+  their usual size (0.9 after blue and purple). After purple, price kept its direction 51% of the time, so it is not a direction signal.
+
 ## New in 1.55.0
 
 - **Level drift: boxes with arrows**, next to flowing zones and lines in the Levels menu. A box stays put until the level has been about 14 NQ points (0.05%) away for 10 minutes. Then a

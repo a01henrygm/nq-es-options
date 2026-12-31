@@ -1,5 +1,6 @@
 "use strict";
 // Level drift (1.53.0): every level as a line that moves through the day, price on the same clock: real NQ candles (1.54.0) or a plain line. No brightness: only movement.
+const DRMK = [["#2f7bff", 0.15], ["#9b5cff", 0.2], ["#ff3b3b", 0.15]];                           // quiet, trending, expanding
 const DRON = ["gex", "walls", "flip", "charm", "vanna", "dex"];                                 // on until you choose otherwise
 // NQ candles for the map charts (1.54.0). c: [[time, open, high, low, close]] of `step` minutes; size: minutes per candle; now: only up to that moment (ET text)
 const CNDL = [["1", "1 min"], ["3", "3 min"], ["5", "5 min"], ["15", "15 min"], ["30", "30 min"]];
@@ -21,11 +22,13 @@ Object.assign(R, {
       <label>Expiries${sel("dr_scope", [["all", "All expiries"], ["0dte", "0DTE only"]], S.drS || "all")}</label>
       <label>Show${sel("dr_range", [["0.5", "Close to price"], ["1", "Wider"], ["2.5", "Everything"]], S.drR || "1")}</label>
       <label>Levels${sel("dr_style", [["zones", "Flowing zones"], ["boxes", "Boxes with arrows"], ["lines", "Lines"]], S.drZ || "zones")}</label>
+      <label>Market type${sel("dr_mkt", [["on", "Color the background"], ["off", "Off"]], S.drM || "on")}</label>
       <label>Price${sel("dr_price", [["candles", "NQ candles"], ["line", "Line"]], S.drP || "candles")}</label>
       ${candleSel("dr_tf")}</div>`;
     const hook = () => {
       if ($("dr_day")) $("dr_day").onchange = () => { S.drD = $("dr_day").value === (j.days || [])[0] ? "" : $("dr_day").value; S.drI = null; stop(); render(); };
       $("dr_scope").onchange = () => { S.drS = $("dr_scope").value; render(); };
+      $("dr_mkt").onchange = () => { S.drM = $("dr_mkt").value; render(); };
       $("dr_style").onchange = () => { S.drZ = $("dr_style").value; render(); };
       $("dr_price").onchange = () => { S.drP = $("dr_price").value; render(); };
       candleHook("dr_tf");
@@ -39,6 +42,7 @@ Object.assign(R, {
       <div class="row drfams">${fams.map(f => `<button data-drf="${f.key}" class="${on.has(f.key) ? "go" : ""}" aria-pressed="${on.has(f.key)}">${esc(f.name)}</button>`).join("")}
         <button data-drf="*all">All</button><button data-drf="*none">None</button></div>
       <div class="row rpbar"><button class="go" id="dr_play">Play</button><input id="dr_slider" type="range" min="0" max="${last}" value="${S.drI ?? last}" aria-label="Time" style="flex:1;min-width:160px"><b id="dr_time"></b><button id="dr_now">Latest</button></div>
+      <div class="mlegend" id="dr_reg"></div>
       <div id="dr1" class="chart" style="height:680px"></div>
       <h3>Closest to price</h3><div class="scroll"><table id="dr_tbl"></table></div>
       <p class="dim">Levels are as of ${esc(stamp(j.as_of))}, the time of the options data. ${P.traded ? `Price is NQ as traded (Yahoo, NQ=F), last candle ${esc(stamp(j.candles[j.candles.length - 1][0]))}. Levels are in NQ points (${esc(j.method)}).` : j.mapped ? `Prices are ${esc(j.units)} (${esc(j.method)}).` : `Prices are ${esc(j.units)}: no futures price or basis is saved.`}
@@ -50,6 +54,14 @@ Object.assign(R, {
     const upto = (arr, t) => { let a = 0, b = arr.length; while (a < b) { const m = (a + b) >> 1; arr[m] <= t ? a = m + 1 : b = m; } return a; };
     const draw = () => {
       const zy = (ZOOM[S.tab + ":" + S.u + ":dr1"] || {}).y, lo = zy ? zy[0] : lo0, hi = zy ? zy[1] : hi0, i = S.drI ?? last, now = tx[i], live = i === last, tr = [], tags = [], rects = [], arrows = [], small = $("dr1").clientWidth < 600, cut = small ? 10 : 18;
+      const MK = j.market || { spans: [] }, mk = (S.drM || "on") === "on";
+      if (mk) {
+        let cur = null;
+        MK.spans.forEach(([a0, b0, q]) => { const a = etx(a0), b = etx(b0); if (!live && a > now) return; cur = [a, b, q];
+          rects.push({ type: "rect", xref: "x", yref: "paper", layer: "below", x0: a, x1: !live && b > now ? now : b, y0: 0, y1: 1, fillcolor: hexA(...DRMK[q]), line: { width: 0 } }); });
+        $("dr_reg").innerHTML = MK.spans.length ? MK.names.map((n, q) => `<span class="mchip" style="--c:${DRMK[q][0]}">${esc(n)}</span>`).join("") + (cur ? `<span>${live ? "Latest" : "Then"}: <b>${esc(MK.names[cur[2]])}</b> since ${hm12(cur[0])}, read at ${hm12(cur[1])} ET</span>` : "")
+          : j.units === "NQ" && MK.reason ? `<span class="dim">No market type for this day: ${esc(MK.reason)}.</span>` : "";
+      } else $("dr_reg").innerHTML = "";
       const zx = (ZOOM[S.tab + ":" + S.u + ":dr1"] || {}).x, ends = zx || [CT[0] || tx[0], tx[last]], span = new Date(ends[1]) - new Date(ends[0]) || 1, width = $("dr1").clientWidth - (small ? 164 : 236);
       show.forEach((l, n) => {
         const c = live ? l.t.length : upto(LT[n], now); if (!c) return;
