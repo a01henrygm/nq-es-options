@@ -9,7 +9,9 @@ Zones of neighbouring snapshots are joined into one line when they are close; a 
 Pure functions, no web or database code.
 """
 from __future__ import annotations
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
+from datetime import datetime
+from statistics import median
 
 from . import flows as fl
 from .intraday import IMAP_MEASURES, IMAP_WINDOW
@@ -44,7 +46,7 @@ def profile_rows(measure, detail, zero=False):
 
 
 def centers(rows, spot, top=TOP):
-    """[(side, center, biggest strike, size)] of one snapshot's zones."""
+    """[(side, center, biggest strike, size, height)] of one snapshot's zones."""
     if not rows or not spot:
         return []
     out = []
@@ -53,12 +55,12 @@ def centers(rows, spot, top=TOP):
         w = sum(m["gex"] for m in mine)
         c = sum(m["strike"] * m["gex"] for m in mine) / w
         if abs(c / spot - 1) <= IMAP_WINDOW * EDGE:
-            out.append((z["side"], c, z["center"], z["magnitude"]))
+            out.append((z["side"], c, z["center"], z["magnitude"], z["high"] - z["low"]))
     return out
 
 
 def join(frames):
-    """frames: [(t, [(side, center, strike, size)])], oldest first -> lines [{side, pts: [(t, center, strike)], active}]."""
+    """frames: [(t, [(side, center, strike, size)])], oldest first -> lines [{side, pts: [(t, center, strike, height)], active}]."""
     lines, last = [], len(frames) - 1
     for i, (t, zs) in enumerate(frames):
         live = [x for x in lines if i - x["i"] <= GAP]
@@ -69,9 +71,9 @@ def join(frames):
             if a in ua or b in ub:
                 continue
             ua.add(a); ub.add(b)
-            live[a]["pts"].append((t, zs[b][1], zs[b][2]))
+            live[a]["pts"].append((t, zs[b][1], zs[b][2], *zs[b][4:]))
             live[a]["i"] = i
-        lines += [{"side": z[0], "pts": [(t, z[1], z[2])], "i": i} for b, z in enumerate(zs) if b not in ub]
+        lines += [{"side": z[0], "pts": [(t, z[1], z[2], *z[4:])], "i": i} for b, z in enumerate(zs) if b not in ub]
     return [{"side": x["side"], "pts": x["pts"], "active": x["i"] == last} for x in lines if len(x["pts"]) >= MIN_POINTS or x["i"] == last]
 
 
@@ -100,6 +102,27 @@ def chain_runs(runs, paths):
         if r["end_ts"]:
             open_[(r["kind"], r["value"], r["end_ts"])] = x
     return lines
+
+
+MIN_H, MAX_H = 0.0006, 0.0018          # a zone is 0.06% to 0.18% of price tall (about 16 to 50 NQ points), whatever its strikes span
+SMOOTH, EVERY = 450, 300               # the band is the middle reading of the 7.5 minutes on each side, one point every 5 minutes
+
+
+def band(t, v, heights=None):
+    """A line as a flowing zone (1.54.0): {t, lo, hi}. The middle reading takes out one-reading spikes, so the band moves when the level really moves.
+    The first and last points are the readings themselves, so the band ends where the level is now. A single price has no strikes of its own: it gets the smallest height."""
+    s = [datetime.fromisoformat(x).timestamp() for x in t]
+    h = [min(MAX_H * p, max(MIN_H * p, (heights[i] if heights else 0) or 0)) for i, p in enumerate(v)]
+    out, last = {"t": [], "lo": [], "hi": []}, None
+    for i in range(len(t)):
+        end = i in (0, len(t) - 1)
+        if not end and s[i] - last < EVERY:
+            continue
+        a, b = bisect_left(s, s[i] - SMOOTH), bisect_right(s, s[i] + SMOOTH)
+        c, k = (v[i] if end else median(v[a:b])), median(h[a:b])
+        last = s[i]
+        out["t"].append(t[i]); out["lo"].append(round(c - k / 2, 2)); out["hi"].append(round(c + k / 2, 2))
+    return out
 
 
 def _asof(ts, vs, t):

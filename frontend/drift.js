@@ -20,11 +20,13 @@ Object.assign(R, {
     const head = `<div class="row"><label>Day${sel("dr_day", (j.days || []).map(d => [d, d]), j.day || (j.days || [])[0])}</label>
       <label>Expiries${sel("dr_scope", [["all", "All expiries"], ["0dte", "0DTE only"]], S.drS || "all")}</label>
       <label>Show${sel("dr_range", [["0.5", "Close to price"], ["1", "Wider"], ["2.5", "Everything"]], S.drR || "1")}</label>
+      <label>Levels${sel("dr_style", [["zones", "Flowing zones"], ["lines", "Lines"]], S.drZ || "zones")}</label>
       <label>Price${sel("dr_price", [["candles", "NQ candles"], ["line", "Line"]], S.drP || "candles")}</label>
       ${candleSel("dr_tf")}</div>`;
     const hook = () => {
       if ($("dr_day")) $("dr_day").onchange = () => { S.drD = $("dr_day").value === (j.days || [])[0] ? "" : $("dr_day").value; S.drI = null; stop(); render(); };
       $("dr_scope").onchange = () => { S.drS = $("dr_scope").value; render(); };
+      $("dr_style").onchange = () => { S.drZ = $("dr_style").value; render(); };
       $("dr_price").onchange = () => { S.drP = $("dr_price").value; render(); };
       candleHook("dr_tf");
       $("dr_range").onchange = () => { S.drR = $("dr_range").value; delete ZOOM[S.tab + ":" + S.u + ":dr1"]; render(); };
@@ -43,7 +45,7 @@ Object.assign(R, {
         ${j.missing.length ? `Nothing stored this day for: ${esc(j.missing.join(", "))}.` : ""}</p></div>`;
     hook();
     const half = +(S.drR || 1) / 100, pv = P.v.length ? P.v : show.flatMap(l => l.v), lo0 = Math.min(...pv) * (1 - half), hi0 = Math.max(...pv) * (1 + half);
-    const tx = T.map(etx), LT = show.map(l => l.t.map(etx)), PT = P.t.map(etx);
+    const tx = T.map(etx), LT = show.map(l => l.t.map(etx)), BT = show.map(l => l.band.t.map(etx)), zones = (S.drZ || "zones") === "zones", PT = P.t.map(etx);
     const CB = (S.drP || "candles") === "candles" ? j.candles || [] : [], CT = CB.map(b => etx(b[0]));
     const upto = (arr, t) => { let a = 0, b = arr.length; while (a < b) { const m = (a + b) >> 1; arr[m] <= t ? a = m + 1 : b = m; } return a; };
     const draw = () => {
@@ -51,7 +53,13 @@ Object.assign(R, {
       show.forEach((l, n) => {
         const c = live ? l.t.length : upto(LT[n], now); if (!c) return;
         const x = LT[n].slice(0, c), y = l.v.slice(0, c), here = live ? l.active : upto(LT[n], tx[Math.max(0, i - 3)]) < LT[n].length;
-        tr.push({ type: "scatter", mode: c === 1 ? "markers" : "lines", x, y, name: l.name, line: { color: l.color, width: 2, dash: l.dash }, marker: { color: l.color, size: 5 }, showlegend: false,
+        if (zones) {                                                          // the band: its bottom edge, then its top edge filled down to it
+          const q = live ? BT[n].length : upto(BT[n], now), edge = { width: 1.4, color: l.color, shape: "spline", smoothing: 0.7 }, B = BT[n].slice(0, q);
+          if (q > 1) tr.push({ type: "scatter", mode: "lines", x: B, y: l.band.lo.slice(0, q), line: edge, hoverinfo: "skip", showlegend: false },
+            { type: "scatter", mode: "lines", x: B, y: l.band.hi.slice(0, q), line: edge, fill: "tonexty", fillcolor: hexA(l.color, 0.17), hoverinfo: "skip", showlegend: false });
+        }
+        const quiet = zones && c > 1;                                         // in a zone the middle is only there to hover
+        tr.push({ type: "scatter", mode: c === 1 ? "markers" : "lines", x, y, name: l.name, line: { color: quiet ? "rgba(0,0,0,0)" : l.color, width: quiet ? 12 : 2, dash: quiet ? "solid" : l.dash }, marker: { color: l.color, size: 5 }, showlegend: false,
           customdata: l.k ? l.k.slice(0, c) : undefined, hovertemplate: `<b>${esc(l.name)}</b> %{y:,.0f}${l.k ? "<br>Biggest strike %{customdata:,.0f}" : ""}<br>%{x}<extra></extra>` });
         const v = y[c - 1];
         if (here && v >= lo && v <= hi) tags.push({ v, c: l.color, t: `${esc(l.name.length > cut ? l.name.slice(0, cut - 1).trim() + "…" : l.name)} ${fmt(v, 0)}` });

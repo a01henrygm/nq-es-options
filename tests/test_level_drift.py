@@ -60,3 +60,15 @@ def test_levels_sit_at_the_data_time_when_the_data_is_15_minutes_old():
     with db.conn() as cn:                                     # the full chain is gone later: the price saved with it still knows the time
         cn.execute("DELETE FROM snapshots"); cn.execute("DELETE FROM analytics WHERE name='fut_ratio'")
     assert c.get("/api/charts/drift", params={"underlying": "_NDX"}).json()["as_of"][:16] == want
+
+
+def test_a_zone_flows_ignores_one_bad_reading_and_ends_where_the_level_is():
+    t = [datetime(2026, 10, 14, 14, 0, tzinfo=UTC) + timedelta(minutes=2 * i) for i in range(40)]
+    v = [30000.0] * 20 + [30100.0] * 20
+    v[8] = 29700.0                                                # one reading somewhere else
+    b = lm.band([x.isoformat() for x in t], v, [500.0] * 40)
+    mid = [(lo + hi) / 2 for lo, hi in zip(b["lo"], b["hi"])]
+    assert min(mid) == 30000.0 and mid[0] == 30000.0 and mid[-1] == 30100.0 and len(mid) < 20
+    assert abs(b["hi"][0] - b["lo"][0] - 30000 * lm.MAX_H) < 0.1    # wide zones are capped
+    one = lm.band([t[0].isoformat()], [30000.0])
+    assert abs(one["hi"][0] - one["lo"][0] - 30000 * lm.MIN_H) < 0.1

@@ -543,7 +543,7 @@ def register(app, h, q, tab_parts):
             for x in lm.join(sorted(fr.items())):
                 up = x["side"] == "positive"
                 lines.append({"fam": m, "name": pos if up else neg, "color": pc if up else nc, "active": x["active"], "dash": "solid",
-                              "t": [p[0] for p in x["pts"]], "v": [p[1] for p in x["pts"]], "k": [p[2] for p in x["pts"]]})
+                              "t": [p[0] for p in x["pts"]], "v": [p[1] for p in x["pts"]], "k": [p[2] for p in x["pts"]], "h": [p[3] for p in x["pts"]]})
         end = max(seen)
         for k, vals in singles.items():
             if zero and k in ("gamma_flip", "call_wall", "put_wall"):
@@ -576,6 +576,7 @@ def register(app, h, q, tab_parts):
         for x in lines:
             x["v"] = [round(conv(v), 2) for v in x["v"]]
             x["k"] = [round(conv(v), 2) for v in x["k"]] if x["k"] else None
+            x["band"] = lm.band(x["t"], x["v"], [conv(q) - conv(0.0) for q in x.pop("h")] if x.get("h") else None)
             out.append(lm.finish(x, pser, ago))
         have = {x["fam"] for x in out}
         unit = root if mapped else u.lstrip("_")
