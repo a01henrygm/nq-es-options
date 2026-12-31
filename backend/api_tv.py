@@ -15,6 +15,7 @@ import logging
 import math
 import threading
 import time
+from bisect import bisect_left, bisect_right
 from datetime import date, datetime, timedelta, timezone
 from datetime import time as dtime
 
@@ -27,6 +28,7 @@ from .services import behavior as bh
 from .services import flows as fl
 from .services import quant as qt
 from .services import garch, strat_qs
+from .services import level_moves as lm
 from .services import tv_levels as tv
 from .services.level_kinds import CAT, help_for
 from .services.tv_pine import ALL_LV_OFFSET, COMBO_ACT, COMBO_TICKERS, build_script, combo_sec_all, combo_sec_kl
@@ -52,6 +54,8 @@ CREATE TABLE IF NOT EXISTS tv_events(id INTEGER PRIMARY KEY, underlying TEXT, da
 CREATE INDEX IF NOT EXISTS ix_tve ON tv_events(underlying, id);
 CREATE TABLE IF NOT EXISTS tv_state(underlying TEXT PRIMARY KEY, snapshot_id INTEGER, data_ts TEXT);
 CREATE TABLE IF NOT EXISTS tv_meta(k TEXT PRIMARY KEY, v TEXT);
+CREATE TABLE IF NOT EXISTS tv_path(run_id INTEGER, ts TEXT, value REAL);
+CREATE INDEX IF NOT EXISTS ix_tvp ON tv_path(run_id);
 """
 ALERT_FILE = DATA / "tv_alerts.json"
 KIND_ALIAS = {"0DTE gamma flip": "0DTE flip"}           # the same level under two names on two tabs
@@ -208,10 +212,11 @@ def register(app, h, q, tab_parts):
                     byk.setdefault((lv["ind"], lv["kind"]), [[], []])[1].append(lv)
 
                 def start(lv, prev=None):
-                    cn.execute("INSERT INTO tv_runs(underlying,day,ind,sec,kind,label,value,low,high,first_ts,last_ts,end_ts,prev,active,live,read,tip,short,style)"
+                    rid = cn.execute("INSERT INTO tv_runs(underlying,day,ind,sec,kind,label,value,low,high,first_ts,last_ts,end_ts,prev,active,live,read,tip,short,style)"
                                " VALUES(?,?,?,?,?,?,?,?,?,?,?,NULL,?,1,?,?,?,?,?)",
                                (u, day, lv["ind"], lv["sec"], lv["kind"], lv["label"], lv["value"], lv["low"], lv["high"], ts, ts, prev,
-                                1 if tv.is_live(lv["kind"]) else 0, lv["read"], lv["tip"], lv["short"], lv["style"]))
+                                1 if tv.is_live(lv["kind"]) else 0, lv["read"], lv["tip"], lv["short"], lv["style"])).lastrowid
+                    cn.execute("INSERT INTO tv_path(run_id, ts, value) VALUES(?,?,?)", (rid, ts, lv["value"]))
 
                 def end(r):
                     cn.execute("UPDATE tv_runs SET active=0, end_ts=? WHERE id=?", (ts, r["id"]))
@@ -223,6 +228,8 @@ def register(app, h, q, tab_parts):
                 for (ind, kind), (old, new) in byk.items():
                     same, moved, fresh, gone = tv.match(old, new)
                     for r, lv in same:
+                        if abs(lv["value"] - r["value"]) > 0.005:                  # 1.53.0: the way there, for the Level drift tab
+                            cn.execute("INSERT INTO tv_path(run_id, ts, value) VALUES(?,?,?)", (r["id"], ts, lv["value"]))
                         cn.execute("UPDATE tv_runs SET value=?, low=?, high=?, last_ts=?, read=?, tip=?, label=? WHERE id=?",
                                    (lv["value"], lv["low"], lv["high"], ts, lv["read"], lv["tip"], lv["label"], r["id"]))
                     live = tv.is_live(kind)
@@ -263,6 +270,7 @@ def register(app, h, q, tab_parts):
                 st = cn.execute("SELECT * FROM tv_state WHERE underlying=?", (u,)).fetchone()
                 done = cn.execute("SELECT v FROM tv_meta WHERE k=?", (f"replayed:{REPLAY_VERSION}:{u}:{day}",)).fetchone()
                 if not done:                                     # first look at this day (or levels made before replay existed): rebuild it
+                    cn.execute("DELETE FROM tv_path WHERE run_id IN (SELECT id FROM tv_runs WHERE underlying=? AND day=?)", (u, day))
                     cn.execute("DELETE FROM tv_runs WHERE underlying=? AND day=?", (u, day))
                     cn.execute("DELETE FROM tv_events WHERE underlying=? AND day=?", (u, day))
                     cn.execute("INSERT OR REPLACE INTO tv_meta(k, v) VALUES(?, '1')", (f"replayed:{REPLAY_VERSION}:{u}:{day}",))
@@ -443,6 +451,123 @@ def register(app, h, q, tab_parts):
         days = sorted((set(exact) | set(older)) - {cur}, reverse=True)       # the current day is the normal copy button
         return {"current": cur, "days": [{"day": d, "exact": d in exact, "levels": exact.get(d) or older.get(d, 0),
                                           "weekday": date.fromisoformat(d).strftime("%a")} for d in days]}
+
+    # ---- Level drift (1.53.0): every level as a moving line through the day, on the same clock as price --------------------
+    def data_times(u, a, b):
+        """{snapshot id: options data time} for one day. Measurements are stored with the time they were calculated, about 15 minutes after the
+        data they describe, so lines drawn at that time would sit to the right of price."""
+        out = {}
+        with h.db.conn() as cn:
+            for r in cn.execute("SELECT snapshot_id, calculated_at FROM analytics WHERE underlying=? AND name='fut_ratio' AND calculated_at>=? AND calculated_at<?", (u, a, b)):
+                out[r[0]] = r[1]
+            for r in cn.execute("SELECT id, source_ts FROM snapshots WHERE underlying=?", (u,)):
+                if r[1]:
+                    out[r[0]] = r[1]
+        return out
+
+    @app.get("/api/charts/drift")
+    def drift(underlying: str, day: str | None = None, scope: str = "all"):
+        u = h.underlying_ok(underlying)
+        if scope not in ("all", "0dte"):
+            raise HTTPException(422, "scope must be all or 0dte")
+        zero = scope == "0dte"
+        db_init()
+        with h.db.conn() as cn:
+            stamps = [r[0] for r in cn.execute("SELECT DISTINCT substr(calculated_at,1,13) FROM analytics WHERE underlying=? AND name='gex_profile'", (u,))]
+        days = sorted({to_et(parse_ts(x + ":00:00+00:00")).date().isoformat() for x in stamps}, reverse=True)[:40]
+        if not days:
+            return {"available": False, "days": [], "reason": "Nothing stored yet. The lines start with the first data Q DATA collects."}
+        try:
+            d = date.fromisoformat(day).isoformat() if day else days[0]
+        except ValueError:
+            raise HTTPException(422, "day must be YYYY-MM-DD")
+        try:
+            if d == days[0]:
+                sync(u)
+        except HTTPException:
+            pass
+        a, b, start = day_bounds(d)
+        with h.db.conn() as cn:
+            names = ["gex0_profile" if zero else "gex_profile", "imap_profile", *lm.SINGLES]
+            recs = [dict(r) for r in cn.execute(f"SELECT snapshot_id, name, value, detail, calculated_at FROM analytics WHERE underlying=? AND calculated_at>=? AND calculated_at<? "
+                                                f"AND name IN ({','.join('?' * len(names))}) ORDER BY id", (u, a, iso(start + timedelta(days=1, hours=1)), *names))]
+            prices = [dict(r) for r in cn.execute("SELECT price, COALESCE(source_ts, retrieved_at) t, retrieved_at r FROM prices WHERE symbol=? AND retrieved_at>=? ORDER BY id", (u, a))]
+            runs = [dict(r) for r in cn.execute("SELECT * FROM tv_runs WHERE underlying=? AND day=? AND ind='lv'", (u, d)) if r["sec"] in lm.SECTIONS]
+            paths = {}
+            for r in cn.execute("SELECT p.* FROM tv_path p JOIN tv_runs r ON r.id=p.run_id WHERE r.underlying=? AND r.day=? AND r.ind='lv'", (u, d)):
+                paths.setdefault(r["run_id"], []).append((r["ts"], r["value"]))
+        when = data_times(u, a, b)
+        norm = lambda t: iso(parse_ts(t))
+        got = sorted((norm(p["r"]), norm(p["t"])) for p in prices if p["r"] and p["t"])     # a snapshot's price is saved right after it is calculated
+        rk = [x[0] for x in got]
+
+        def data_time(r):
+            t = when.get(r["snapshot_id"])
+            if t is None:
+                i = bisect_left(rk, norm(r["calculated_at"]))
+                if i < len(rk) and (parse_ts(rk[i]) - parse_ts(r["calculated_at"])).total_seconds() < 90:
+                    t = got[i][1]
+            return norm(t or r["calculated_at"])
+        px = sorted({norm(p["t"]): p["price"] for p in prices if p["t"] and a <= norm(p["t"]) < b}.items())
+        pt = [x[0] for x in px]
+        spot_at = lambda t: px[max(0, bisect_right(pt, t) - 1)][1] if px else None
+        frames, singles, seen = {m: {} for m in lm.PROFILES}, {}, set()
+        for r in recs:
+            t = data_time(r)
+            if not a <= t < b:
+                continue
+            seen.add(t)
+            if r["name"].endswith("_profile"):
+                det = json.loads(r["detail"]) if r["detail"] else []
+                for m in (["gex"] if r["name"] != "imap_profile" else [x for x in lm.PROFILES if x != "gex"]):
+                    frames[m][t] = lm.centers(lm.profile_rows(m, det, zero), spot_at(t))
+            elif r["value"] is not None:
+                singles.setdefault(r["name"], {})[t] = r["value"]
+        if not seen:
+            return {"available": False, "days": days, "day": d, "reason": f"No levels stored for {d}. Q DATA only has days it was running for."}
+        lines = []
+        for m, fr in frames.items():
+            _n, pos, pc, neg, nc = lm.PROFILES[m]
+            for x in lm.join(sorted(fr.items())):
+                up = x["side"] == "positive"
+                lines.append({"fam": m, "name": pos if up else neg, "color": pc if up else nc, "active": x["active"], "dash": "solid",
+                              "t": [p[0] for p in x["pts"]], "v": [p[1] for p in x["pts"]], "k": [p[2] for p in x["pts"]]})
+        end = max(seen)
+        for k, vals in singles.items():
+            if zero and k in ("gamma_flip", "call_wall", "put_wall"):
+                continue
+            fam, name, col = lm.SINGLES[k]
+            it = sorted(vals.items())
+            lines.append({"fam": fam, "name": name, "color": col, "active": it[-1][0] >= end, "dash": "dash" if fam == "em" else "solid",
+                          "t": [x[0] for x in it], "v": [x[1] for x in it], "k": None})
+        for x in lm.chain_runs([r for r in runs if "straddle (nearest" not in r["kind"].lower()], paths):
+            fam, col = lm.SECTIONS[x["sec"]]
+            lines.append({"fam": fam, "name": x["label"], "color": col, "active": x["active"], "dash": "dash", "t": [norm(p[0]) for p in x["pts"]], "v": [p[1] for p in x["pts"]], "k": None})
+        # futures prices, and the price line stops where the levels stop, so both are on one clock
+        try:
+            conv, method, mapped, root = day_converter(u, d)
+        except HTTPException:
+            conv, method, mapped, root = (lambda v: v), f"{u.lstrip('_')} units", False, None
+        price, traded = [(t, conv(p)) for t, p in px if t <= end], False
+        if root == "NQ" and mapped:
+            lo = min(min(seen), iso(start + timedelta(hours=9, minutes=30)))
+            bars = [(iso(datetime.fromtimestamp((int(m) + 1) * 60, timezone.utc)), v[3]) for m, v in json.loads(h.db.get_meta("nq_bars") or "{}").items()]
+            real = sorted(x for x in bars if lo <= x[0] <= end)
+            if len(real) >= 10 and (not price or real[-1][0] >= iso(parse_ts(price[-1][0]) - timedelta(minutes=20))):
+                price, traded = real, True
+        pser = ([x[0] for x in price], [x[1] for x in price])
+        ago = iso(parse_ts(end) - timedelta(hours=1))
+        out = []
+        for x in lines:
+            x["v"] = [round(conv(v), 2) for v in x["v"]]
+            x["k"] = [round(conv(v), 2) for v in x["k"]] if x["k"] else None
+            out.append(lm.finish(x, pser, ago))
+        have = {x["fam"] for x in out}
+        unit = root if mapped else u.lstrip("_")
+        return {"available": True, "days": days, "day": d, "scope": scope, "units": unit, "mapped": mapped, "method": method, "as_of": end, "times": sorted(seen),
+                "price": {"t": pser[0], "v": [round(v, 2) for v in pser[1]], "traded": traded},
+                "families": [{"key": k, "name": n, "lines": sum(1 for x in out if x["fam"] == k)} for k, n in lm.FAMILIES if k in have],
+                "missing": [n for k, n in lm.FAMILIES if k not in have], "lines": out}
 
     # ---- endpoints ---------------------------------------------------------------------------------------------------
     def runs_today(u, ind, day):

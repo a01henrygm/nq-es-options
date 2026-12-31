@@ -33,6 +33,14 @@ Symbols differ by source: Cboe uses `_NDX` and `_SPX`; Massive uses `QQQ` and `S
 index options). Set them with `CBOE_UNDERLYINGS` and `MASSIVE_UNDERLYINGS` in `.env`. Futures prices and the basis you type
 on the Levels tab are shared by both sources.
 
+## New in 1.53.0
+
+- **Level drift** (Maps, code DRFT). Every kind of level is its own line that moves through the day, with price as a plain line: GEX, walls, flips, charm, vanna, DEX, volume,
+  open interest, expected move, IV walls, new positions, stack zones, HOD / LOD, quant targets, VIX day and Game plan, each with its own on / off button. Play runs the day from the
+  start, and a table shows how far each level moved and whether price is closing in on it. Levels and price are both drawn at the time of the options data and stop together.
+  GEX, DEX, charm, vanna, volume and open interest follow the size-weighted center of the zone, so a line can sit between strikes. Days already stored work too. Levels
+  that follow price or the clock (HOD / LOD, quant targets, the 1 and 2 SD moves) keep their path from this version on.
+
 ## New in 1.52.0
 
 - **Vol surface: Confluence today.** The top of the Vol surface tab lists today's stacked areas that the surface agrees with (IV spikes, vega walls, the skew
