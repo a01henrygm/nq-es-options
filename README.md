@@ -33,6 +33,17 @@ Symbols differ by source: Cboe uses `_NDX` and `_SPX`; Massive uses `QQQ` and `S
 index options). Set them with `CBOE_UNDERLYINGS` and `MASSIVE_UNDERLYINGS` in `.env`. Futures prices and the basis you type
 on the Levels tab are shared by both sources.
 
+## New in 1.54.0
+
+- **Level drift: real NQ candles.** Price is NQ as traded, in 1, 3, 5, 15 or 30 minute candles, from Yahoo's chart of NQ=F (about ten minutes late). It works with Cboe and Alpaca,
+  and the line is still there under Price. The minutes are kept for 120 days, so past days have their candles too. On this tab the levels move to NQ by what NQ and the index
+  actually traded at in the same minutes, not by a typed basis. SPX has no candles.
+- **Stack map, Session (the first two charts) and Interval map** use the same NQ candles in place of the price line, with their levels in NQ points.
+- **Levels at the right time:** Session, Interval map, 0DTE GEX and Replay drew levels at the time they were calculated, about 15 minutes to the right of price. They
+  now sit at the time of the options data, on stored days too.
+- **Moving charts:** drag moves the chart and the wheel zooms, on every chart. The zoom box is gone, and on a computer you no longer tap a chart first (on a phone you
+  still do, so a finger can scroll past it). On Level drift the names at the right follow as you move.
+
 ## New in 1.53.0
 
 - **Level drift** (Maps, code DRFT). Every kind of level is its own line that moves through the day, with price as a plain line: GEX, walls, flips, charm, vanna, DEX, volume,

@@ -11,6 +11,7 @@ from .services import earnings as ea
 from .services import intraday as idy
 from .services import replay as rp
 from .services import volatility as vol
+from .data_clock import day_series
 from .timeutil import iso, parse_ts, to_et
 
 WEIGHT_KEY = "extras:weight_overrides"
@@ -193,8 +194,7 @@ def register(app, h):
 
     # ---- session replay ------------------------------------------------------------------------------------------------------
     def series(u, name, day):
-        a, _ = _day_bounds(day)
-        return _in_day(h.db.metric_series(u, name, since=a), day)
+        return day_series(h.db, u, name, *_day_bounds(day))
 
     @app.get("/api/charts/replay")
     def replay(underlying: str, day: str | None = None, scope: str = "all"):

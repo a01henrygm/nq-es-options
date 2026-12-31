@@ -15,14 +15,15 @@ import logging
 import math
 import threading
 import time
-from bisect import bisect_left, bisect_right
+from bisect import bisect_right
 from datetime import date, datetime, timedelta, timezone
 from datetime import time as dtime
 
 from fastapi import Body, HTTPException, Query
 
-from . import notify
+from . import notify, nq_bars
 from .config import DATA
+from .data_clock import clock, norm
 from .services import analytics as an
 from .services import behavior as bh
 from .services import flows as fl
@@ -35,7 +36,8 @@ from .services.tv_pine import ALL_LV_OFFSET, COMBO_ACT, COMBO_TICKERS, build_scr
 from .services import tv_daymap
 from .services import pro_levels as pro
 from .services import pro_pine
-from .services.mapping import SAME_SCALE, contract_expiry, implied_forward_ratio
+from .services import market
+from .services.mapping import FUTURES_FOR, SAME_SCALE, contract_expiry, implied_forward_ratio
 from .timeutil import ET, iso, parse_ts, to_et
 
 log = logging.getLogger("tv")
@@ -453,17 +455,38 @@ def register(app, h, q, tab_parts):
                                           "weekday": date.fromisoformat(d).strftime("%a")} for d in days]}
 
     # ---- Level drift (1.53.0): every level as a moving line through the day, on the same clock as price --------------------
-    def data_times(u, a, b):
-        """{snapshot id: options data time} for one day. Measurements are stored with the time they were calculated, about 15 minutes after the
-        data they describe, so lines drawn at that time would sit to the right of price."""
-        out = {}
-        with h.db.conn() as cn:
-            for r in cn.execute("SELECT snapshot_id, calculated_at FROM analytics WHERE underlying=? AND name='fut_ratio' AND calculated_at>=? AND calculated_at<?", (u, a, b)):
-                out[r[0]] = r[1]
-            for r in cn.execute("SELECT id, source_ts FROM snapshots WHERE underlying=?", (u,)):
-                if r[1]:
-                    out[r[0]] = r[1]
-        return out
+    def nq_candles(u, d, px, first, end):
+        """(candles, minutes per candle, NQ per index point or None) for one day, from an hour before `first` or 9:30 to half an hour after `end`."""
+        _a, b, start = day_bounds(d)
+        sec = lambda t: parse_ts(t).timestamp()
+        lo, hi = min(sec(first), sec(iso(start + timedelta(hours=9, minutes=30)))) - 3600, min(sec(end) + 1800, sec(b))
+        bars, step = nq_bars.load([getattr(h, "primary_db", None) or h.db, h.db], int(lo // 60), int(hi // 60) + 1)
+        a_, z_ = iso(start + timedelta(hours=9, minutes=31)), iso(datetime.combine(date.fromisoformat(d), market.close_time(date.fromisoformat(d)), tzinfo=ET) - timedelta(minutes=1))
+        return bars, step, nq_bars.measured_ratio(bars, step, [(sec(t), p) for t, p in px if a_ <= t < z_ and t <= end])
+
+    def candle_rows(bars):
+        return [[iso(datetime.fromtimestamp(m * 60, timezone.utc)), o_, h_, l_, c_] for m, o_, h_, l_, c_ in bars]
+
+    @app.get("/api/charts/candles")
+    def candles(underlying: str, day: str | None = None):
+        """NQ as traded for the map charts, and the measured NQ-per-index-point ratio that puts their levels on the same scale."""
+        u = h.underlying_ok(underlying)
+        none = {"available": False, "candles": [], "candle_minutes": 1, "ratio": None}
+        if FUTURES_FOR.get(u) != "NQ":
+            return none
+        rows = [(iso(t), r["price"]) for r in h.db.price_history(u, 20000) if (t := parse_ts(r["source_ts"] or r["retrieved_at"]))]
+        if not rows:
+            return none
+        try:
+            d = date.fromisoformat(day).isoformat() if day else to_et(parse_ts(max(rows)[0])).date().isoformat()
+        except ValueError:
+            raise HTTPException(422, "day must be YYYY-MM-DD")
+        a, b, _s = day_bounds(d)
+        px = sorted(x for x in rows if a <= x[0] < b)
+        if not px:
+            return none
+        bars, step, k = nq_candles(u, d, px, px[0][0], px[-1][0])
+        return {"available": True, "day": d, "candles": candle_rows(bars), "candle_minutes": step, "ratio": k} if bars and k else none
 
     @app.get("/api/charts/drift")
     def drift(underlying: str, day: str | None = None, scope: str = "all"):
@@ -496,24 +519,13 @@ def register(app, h, q, tab_parts):
             paths = {}
             for r in cn.execute("SELECT p.* FROM tv_path p JOIN tv_runs r ON r.id=p.run_id WHERE r.underlying=? AND r.day=? AND r.ind='lv'", (u, d)):
                 paths.setdefault(r["run_id"], []).append((r["ts"], r["value"]))
-        when = data_times(u, a, b)
-        norm = lambda t: iso(parse_ts(t))
-        got = sorted((norm(p["r"]), norm(p["t"])) for p in prices if p["r"] and p["t"])     # a snapshot's price is saved right after it is calculated
-        rk = [x[0] for x in got]
-
-        def data_time(r):
-            t = when.get(r["snapshot_id"])
-            if t is None:
-                i = bisect_left(rk, norm(r["calculated_at"]))
-                if i < len(rk) and (parse_ts(rk[i]) - parse_ts(r["calculated_at"])).total_seconds() < 90:
-                    t = got[i][1]
-            return norm(t or r["calculated_at"])
+        at = clock(h.db, u, a)
         px = sorted({norm(p["t"]): p["price"] for p in prices if p["t"] and a <= norm(p["t"]) < b}.items())
         pt = [x[0] for x in px]
         spot_at = lambda t: px[max(0, bisect_right(pt, t) - 1)][1] if px else None
         frames, singles, seen = {m: {} for m in lm.PROFILES}, {}, set()
         for r in recs:
-            t = data_time(r)
+            t = at(r["snapshot_id"], r["calculated_at"])
             if not a <= t < b:
                 continue
             seen.add(t)
@@ -548,13 +560,16 @@ def register(app, h, q, tab_parts):
             conv, method, mapped, root = day_converter(u, d)
         except HTTPException:
             conv, method, mapped, root = (lambda v: v), f"{u.lstrip('_')} units", False, None
-        price, traded = [(t, conv(p)) for t, p in px if t <= end], False
-        if root == "NQ" and mapped:
-            lo = min(min(seen), iso(start + timedelta(hours=9, minutes=30)))
-            bars = [(iso(datetime.fromtimestamp((int(m) + 1) * 60, timezone.utc)), v[3]) for m, v in json.loads(h.db.get_meta("nq_bars") or "{}").items()]
-            real = sorted(x for x in bars if lo <= x[0] <= end)
-            if len(real) >= 10 and (not price or real[-1][0] >= iso(parse_ts(price[-1][0]) - timedelta(minutes=20))):
-                price, traded = real, True
+        price, bars, step = [(t, conv(p)) for t, p in px if t <= end], [], 1
+        if FUTURES_FOR.get(u) == "NQ":                          # 1.54.0: real NQ candles, and the levels moved to NQ by what the two traded at in the same minutes
+            bars, step, k = nq_candles(u, d, px, min(seen), end)
+            if k and (not mapped or abs(k / conv(1.0) - 1) < 0.02):
+                conv, method, mapped, root = (lambda v: v * k), "NQ measured against the index in the same minutes", True, "NQ"
+                price = [(t, conv(p)) for t, p in px if t <= end]
+            if not mapped:
+                bars = []                                      # levels in index points and candles in NQ points do not belong on one chart
+        if bars:
+            price = [(iso(datetime.fromtimestamp((m + step) * 60, timezone.utc)), c_) for m, _o, _h, _l, c_ in bars]
         pser = ([x[0] for x in price], [x[1] for x in price])
         ago = iso(parse_ts(end) - timedelta(hours=1))
         out = []
@@ -565,7 +580,8 @@ def register(app, h, q, tab_parts):
         have = {x["fam"] for x in out}
         unit = root if mapped else u.lstrip("_")
         return {"available": True, "days": days, "day": d, "scope": scope, "units": unit, "mapped": mapped, "method": method, "as_of": end, "times": sorted(seen),
-                "price": {"t": pser[0], "v": [round(v, 2) for v in pser[1]], "traded": traded},
+                "price": {"t": pser[0], "v": [round(v, 2) for v in pser[1]], "traded": bool(bars)},
+                "candles": candle_rows(bars), "candle_minutes": step,
                 "families": [{"key": k, "name": n, "lines": sum(1 for x in out if x["fam"] == k)} for k, n in lm.FAMILIES if k in have],
                 "missing": [n for k, n in lm.FAMILIES if k not in have], "lines": out}
 

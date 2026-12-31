@@ -25,6 +25,7 @@ def test_every_tab_is_in_exactly_one_group_and_has_a_help_text():
 
 def test_charts_can_be_zoomed_reset_and_filled_to_the_screen():
     assert "scrollZoom: true" in JS and 'doubleClick: "reset+autosize"' in JS and 'displayModeBar: "hover"' in JS
+    assert "\"pan\"" in JS and "zoom2d" in JS                                                       # drag moves the chart, no zoom box
     for label in ("Zoom +", "Zoom -", "Reset", "Full screen"):
         assert label in JS
     assert "ZOOM[" in JS and "plotly_relayout" in JS                                          # zoom is remembered across the automatic refresh

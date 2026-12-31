@@ -54,7 +54,7 @@ function smoothSurface(ks, ts, Z, nx = 90, ny = 56) {
 const pickIdx = (n, m) => n <= m ? [...Array(n).keys()] : [...new Set([...Array(m).keys()].map(i => Math.round(i * (n - 1) / (m - 1))))];
 const cleanNote = c => `Cleaning: ${esc(c.method)} Used ${fmt(c.stats.used)} contracts; dropped ${fmt(c.stats.zero_bid)} with zero bid, ${fmt(c.stats.wide_spread)} with wide spreads, ${fmt(c.stats.no_iv)} without IV, ${fmt(c.stats.bad_iv)} with out-of-range IV, ${fmt(c.stats.itm_skipped)} in-the-money.`;
 const S = { u: null, tab: "home", busy: false, hmf: "volume", hms: "total", hmw: "0.04", hma: "all", hmx: "8", ivx: "strike", ivotm: true, ivsm: true, svx: "strike", svview: "both", svotm: true, cats: new Set(["gex0_call_wall", "gex0_put_wall", "gex0_flip", "gamma_flip", "gex_concentration", "open_interest", "volume", "expected_move", "custom", "oi_by_expiry", "volume_by_expiry", "oi_mid", "volume_mid", "gex_call_zone", "gex_put_zone", "gex_pos_zone", "gex_neg_zone", "oi_call_zone", "oi_put_zone", "volume_call_zone", "volume_put_zone", "expected_move_ext", "charm_sell_zone", "charm_buy_zone", "vanna_pos_zone", "vanna_neg_zone", "dex_pos_zone", "dex_neg_zone", "new_call_zone", "new_put_zone", "iv_vega_wall", "iv_spike", "iv_skew_flip"]), lvtop: 2, lvexp: 3, lvmid: 2, lvmov: 3, lvkey: 10, lvnear: 0, lvq: "", lvqc: { gex: 8, oi: 2, vol: 1, move: 2, charm: 2, vanna: 2, dex: 1, new: 2, iv: 4 }, qstop: null, qmodel: "auto", lmcall: "ALL", lmnear: true, smk: 3, smt: 0.05, hday: "", hmet: "total_net_gex", zoom: 1, det: {}, touch: 0 };
-const UIKEYS = ["tab", "u", "drFam", "drS", "drR", "imM", "imS", "imI", "imL", "imN", "imStyle", "imTags", "hmf", "hms", "hmw", "hma", "hmx", "ivx", "ivotm", "ivsm", "svx", "svview", "svotm", "lvtop", "lvexp", "lvmid", "lvmov", "lvkey", "lvnear", "lvq", "lvqc", "qstop", "qmodel", "lmcall", "lmnear", "pbsel", "pbtf", "pblv", "pbtheme", "smk", "smt", "hmet", "zoom"];
+const UIKEYS = ["tab", "u", "drFam", "drS", "drR", "drP", "drTf", "imM", "imS", "imI", "imL", "imN", "imStyle", "imTags", "hmf", "hms", "hmw", "hma", "hmx", "ivx", "ivotm", "ivsm", "svx", "svview", "svotm", "lvtop", "lvexp", "lvmid", "lvmov", "lvkey", "lvnear", "lvq", "lvqc", "qstop", "qmodel", "lmcall", "lmnear", "pbsel", "pbtf", "pblv", "pbtheme", "smk", "smt", "hmet", "zoom"];
 function loadUI() {
   try {
     const j = JSON.parse(localStorage.getItem("nqes.ui") || "{}");
@@ -121,9 +121,9 @@ const GROUPS = [["Desk", ["home", "gameplan", "levels", "bias", "playbook", "ove
   ["Options", ["chain", "gex", "zerodte", "flip", "flows", "delta", "oi", "volume", "heatmap", "imap", "preopen"]], ["Volatility", ["vix", "iv", "surface", "move", "earnings"]],
   ["Review", ["journal", "scorecard", "react", "flow", "events", "history", "replay"]], ["System", ["tv", "stratqs", "status", "phone"]]];
 const HELP = {
-  drift: ["Every kind of level as its own line that moves through the day, with price as a plain white line on the same clock, so you see levels climb, fall, bunch up, and price close in on them.", "Tap a name to switch that kind on or off. GEX, DEX, charm, vanna, volume and open interest lines follow the weighted center of the zone, so they can sit between strikes; hover a line for its biggest strike. Charm buy / sell is the side dealers are modeled to trade into the close. Play runs the day from the start. The table lists each line's move and whether price is getting closer to it."],
+  drift: ["Every kind of level as its own line that moves through the day, with real NQ candles on the same clock, so you see levels climb, fall, bunch up, and price close in on them.", "Tap a name to switch that kind on or off. Price can be NQ candles (1 to 30 minutes) or a plain line; candles come from Yahoo about ten minutes late. GEX, DEX, charm, vanna, volume and open interest lines follow the weighted center of the zone, so they can sit between strikes; hover a line for its biggest strike. Charm buy / sell is the side dealers are modeled to trade into the close. Play runs the day from the start. The table lists each line's move and whether price is getting closer to it."],
   models: ["Statistical models on about three years of sessions: a volatility map, a 0-100 volatility index, the market's hidden regime, how far the day usually runs, whether yesterday's high and low hold or break, and how fast price snaps back to VWAP.", "Everything except the snap-back is worked out before the open and does not move during the day. Scores next to the models come from days they had not seen. They describe what usually happens, not what will."],
-  imap: ["A time x strike map of one exposure through the day: GEX, dealer delta (DEX), charm, vanna, volume or open interest. Each column is one interval, each row a strike in futures points, brighter = bigger. Price runs through it as a white line, with the gamma flip and walls.", "Switch the measure with the buttons, pick any stored day, all expiries or 0DTE only, and the interval (every snapshot up to 30 minutes). Tap the chart to zoom. Delta exposure, charm, vanna, volume and open interest are saved over time from 1.30.0 on; GEX works for every stored day."],
+  imap: ["A time x strike map of one exposure through the day: GEX, dealer delta (DEX), charm, vanna, volume or open interest. Each column is one interval, each row a strike in futures points, brighter = bigger. Price runs through it as NQ candles (a line where there are none), with the gamma flip and walls.", "Switch the measure with the buttons, pick any stored day, all expiries or 0DTE only, and the interval (every snapshot up to 30 minutes). Tap the chart to zoom. Delta exposure, charm, vanna, volume and open interest are saved over time from 1.30.0 on; GEX works for every stored day."],
   stratqs: ["Everything for the Q DATA Gamma Strategy, a TradingView strategy that trades only from Q DATA's levels: the current gamma regime and the levels it will use, one copy button for each of its two paste boxes, past days for backtesting, the strategy script and the setup steps.", "The regime decides the playbook: above the gamma flip it fades levels, below it it trades breaks. It also fades the projected HOD / LOD, trades stack zones by their HOLD / BREAK read and plays the afternoon pin toward the biggest 0DTE strike. After pasting new levels, re-create the TradingView alert."],
   tv: ["The two TradingView indicators: Q DATA GEX (gamma levels) and Q DATA Levels (everything else). Add each to TradingView once; when levels change Q DATA alerts you, then copy and paste the new levels.", "Each level starts on your chart at the options data time it first appeared, and moves show as faded steps. Zones only near price, and every label says what price should do there. The Level log lists every change with its time."],
   vix: ["The volatility backdrop for NQ and ES from Cboe's VIX family: VIX1D (today), VIX9D, VIX, VIX3M, VIX6M, VXN (the Nasdaq-100's own VIX) and VVIX (how wild VIX itself is). The regime label comes from the shape of the curve: upward-sloping is calm, inverted is stress.", "Typical NQ day is one standard deviation of a day's move priced by VXN (adjusted by today's VIX1D/VIX), in NQ points once a basis is saved: about two days in three stay inside it. Percentiles compare today with the last year. Volatility rising is shown red because fear is rising."],
@@ -181,7 +181,7 @@ const LAY = (t, o = {}) => Object.assign({ title: { text: t, x: 0, xanchor: "lef
   colorway: ["#FFA028", "#4DA3FF", "#00D26A", "#FF4D4D", "#C77DFF", "#F2F2F2", "#00E5FF", "#FFD84D"],
   margin: { l: 60, r: 20, t: 40, b: 80 }, xaxis: { gridcolor: "#1A1A1A", zerolinecolor: "#3A3A3A", linecolor: "#2A2A2A", tickfont: { color: "#9A9A9A" } },
   yaxis: { gridcolor: "#1A1A1A", zerolinecolor: "#3A3A3A", linecolor: "#2A2A2A", tickfont: { color: "#9A9A9A" } }, legend: { orientation: "h", y: -0.22, x: 0, font: { color: "#C8C8C8" } } }, o);
-const PCFG = { displayModeBar: "hover", displaylogo: false, scrollZoom: true, responsive: true, doubleClick: "reset+autosize", modeBarButtonsToRemove: ["select2d", "lasso2d", "toggleSpikelines"] };
+const PCFG = { displayModeBar: "hover", displaylogo: false, scrollZoom: true, responsive: true, doubleClick: "reset+autosize", modeBarButtonsToRemove: ["zoom2d", "select2d", "lasso2d", "toggleSpikelines"] };
 const ZOOM = {};                                        // zoom and rotation you set on each chart, kept across the automatic refreshes
 const DEFAULT_EYE = { x: 1.55, y: -1.75, z: 0.85 };
 
@@ -208,13 +208,14 @@ function showError(e) {
   ${e.last ? `<p class="dim">Last provider error: ${esc(e.last.kind)}: ${esc(e.last.message)}</p>` : ""}
   <p class="dim">Nothing is drawn when there is no real data. Open the Status tab for details.</p></div>`;
 }
+const TOUCH = !!(window.matchMedia && matchMedia("(pointer: coarse)").matches);      // on a phone a finger must still be able to scroll past a big chart
 function plot(div, traces, layout, opts) {
   const el = $(div);
   if (!window.Plotly) { el.textContent = "Chart library did not load (needs internet access for the chart script)."; return; }
   const key = S.tab + ":" + S.u + ":" + div, z = ZOOM[key], L = Object.assign({}, layout);
-  el._origLayout = layout; el._zkey = key; el._gate = !!(opts && opts.gate);
+  el._origLayout = layout; el._zkey = key; el._gate = !!(opts && opts.gate) && TOUCH;
   const locked = el._gate && !el._live;
-  if (locked) L.dragmode = false;
+  L.dragmode = locked ? false : L.scene ? L.dragmode : "pan";                 // 1.54.0: dragging moves the chart; there is no zoom box
   if (z) {
     if (z.x) L.xaxis = Object.assign({}, L.xaxis, { range: z.x, autorange: false });
     if (z.y) L.yaxis = Object.assign({}, L.yaxis, { range: z.y, autorange: false });
@@ -227,8 +228,8 @@ function plot(div, traces, layout, opts) {
     if (!el._hooked) { el._hooked = true; hookChart(el); }
     const h = el.parentNode.querySelector(".zh");
     el.parentNode.classList.toggle("live", el._gate && !!el._live);
-    if (h) h.textContent = locked ? "Tap the chart to move or zoom it. Hover still shows the values." : el._gate ? "Chart unlocked: scroll to zoom, drag to select. Tap outside the chart to lock it again."
-      : el._fullLayout && el._fullLayout.scene ? "Drag to rotate. Scroll to zoom." : "Scroll to zoom. Drag to select an area. Double-click to reset.";
+    if (h) h.textContent = locked ? "Tap the chart to move or zoom it. Hover still shows the values." : el._gate ? "Chart unlocked: pinch or scroll to zoom, drag to move. Tap outside the chart to lock it again."
+      : el._fullLayout && el._fullLayout.scene ? "Drag to rotate. Scroll to zoom." : "Scroll to zoom. Drag to move. Double-click to reset.";
   });
   if (el._gate && !el._gateHooked) {
     el._gateHooked = true;

@@ -22,6 +22,7 @@ from .timeutil import parse_ts
 from .providers.cboe import CboeProvider
 from .providers.massive import MassiveProvider
 from .alpaca_feed import AlpacaFeed
+from .nq_bars import NQBars
 
 
 class RedactKey(logging.Filter):
@@ -57,7 +58,7 @@ def build():
     seed_events(pdb)
     extras = Extras(ps, pdb)
     app = create_app(ps, pdb, pcol, extra_sources={k: v for k, v in built.items() if k != default}, source_notes=notes, extras=extras)
-    running = [v[2] for v in built.values()] + ([extras] if ps.extras_enabled else [])
+    running = [v[2] for v in built.values()] + ([extras] if ps.extras_enabled else []) + [NQBars(pdb)]
 
     def connect_alpaca(key, secret):
         """Keys typed on the Status tab: swap them into the running feed, or start one. No restart needed."""

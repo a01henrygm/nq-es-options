@@ -99,17 +99,18 @@ Object.assign(R, {
   // ---- Interval map (1.30.0): time x strike heatmap of GEX, dealer delta, charm, vanna, volume or open interest ----------------
   async imap() {
     const ms = S.imM || "gex", sc = S.imS || "all", iv = S.imI || "1";
-    const j = await api("/charts/intervalmap", { underlying: S.u, day: S.imD || "", measure: ms, scope: sc, interval: iv });
+    const [j, cd] = await Promise.all([api("/charts/intervalmap", { underlying: S.u, day: S.imD || "", measure: ms, scope: sc, interval: iv }), getCandles(S.imD)]);
     const M = [["gex", "GEX"], ["dex", "Delta exposure (DEX)"], ["charm", "Charm"], ["vanna", "Vanna"], ["volume", "Volume"], ["oi", "Open interest"]];
     const head = `<div class="row">${M.map(([k, n]) => `<button class="${k === ms ? "go" : ""}" data-imm="${k}">${n}</button>`).join("")}</div>
       <div class="row"><label>Day${sel("im_day", (j.days || []).map(d => [d, d]), j.day || (j.days || [])[0])}</label>
       <label>Expiries${sel("im_scope", [["all", "All expiries"], ["0dte", "0DTE only"]], sc)}</label>
       <label>Interval${sel("im_int", [["0", "Every snapshot"], ["1", "1 min"], ["5", "5 min"], ["10", "10 min"], ["15", "15 min"], ["30", "30 min"]], iv)}</label>
       <label>Strikes${sel("im_n", [["20", "20 strikes"], ["30", "30 strikes"], ["50", "50 strikes"], ["0", "All"]], S.imN || "30")}</label>
-      <label>Style${sel("im_style", [["dots", "Dots"], ["heat", "Heatmap"]], S.imStyle || "dots")}</label>
+      <label>Style${sel("im_style", [["dots", "Dots"], ["heat", "Heatmap"]], S.imStyle || "dots")}</label>${cd.candles.length ? candleSel("im_tf") : ""}
       <label><span><input type="checkbox" id="im_lines" ${S.imL ? "checked" : ""}> Gamma flip</span></label>
       <label><span><input type="checkbox" id="im_tags" ${S.imTags ? "checked" : ""}> Wall tags</span></label></div>`;
     const hook = () => {
+      candleHook("im_tf");
       document.querySelectorAll("[data-imm]").forEach(b => b.onclick = () => { S.imM = b.dataset.imm; render(); });
       if ($("im_day")) $("im_day").onchange = () => { S.imD = $("im_day").value; render(); };
       $("im_scope").onchange = () => { S.imS = $("im_scope").value; render(); };
@@ -120,7 +121,7 @@ Object.assign(R, {
       $("im_style").onchange = () => { S.imStyle = $("im_style").value; render(); };
     };
     if (!j.available) { $("view").innerHTML = `<div class="panel"><h2>Interval map, ${esc(uName(S.u))}</h2>${head}${note(j.reason, true)}</div>`; hook(); return; }
-    const k = j.futures_ratio, root = j.futures_root || "", px = v => k ? v * k : v, unit = k ? root : uName(S.u);
+    const k = cd.ratio || j.futures_ratio, root = cd.ratio ? "NQ" : j.futures_root || "", px = v => k ? v * k : v, unit = k ? root : uName(S.u);
     const money = v => { if (v == null) return "-"; const a = Math.abs(v), s = v < 0 ? "-" : ""; return ms === "volume" || ms === "oi" ? fmt(v) : s + (a >= 1e9 ? (a / 1e9).toFixed(2) + " B" : a >= 1e6 ? (a / 1e6).toFixed(2) + " M" : a >= 1e3 ? (a / 1e3).toFixed(1) + " K" : fmt(a)); };
     // which strikes: the N nearest the day's price
     const P = j.price.map(p => [etx(p.t), p.price]), mid = P.length ? P.map(p => p[1]).sort((a, b) => a - b)[Math.floor(P.length / 2)] : j.strikes[Math.floor(j.strikes.length / 2)];
@@ -154,7 +155,8 @@ Object.assign(R, {
       tr.push({ type: "scatter", mode: "markers", x: xs, y: ys, customdata: cd, showlegend: false, hovertemplate: tip,
         marker: { size: sz, color: col, line: { width: 0 } } });
     }
-    if (P.length) tr.push({ type: "scatter", mode: "lines", x: P.map(p => p[0]), y: P.map(p => px(p[1])), name: uName(S.u), line: { color: "#3b6cff", width: 2 }, hovertemplate: `${esc(uName(S.u))} %{y:,.2f}<extra></extra>` });
+    if (cd.candles.length) tr.push(candleTrace(cd.candles, cd.candle_minutes));
+    else if (P.length) tr.push({ type: "scatter", mode: "lines", x: P.map(p => p[0]), y: P.map(p => px(p[1])), name: uName(S.u), line: { color: "#3b6cff", width: 2 }, hovertemplate: `${esc(uName(S.u))} %{y:,.2f}<extra></extra>` });
     if (S.imL) [["gamma_flip", "Gamma flip", GOLD]].forEach(([key, nm, cl]) => {
       const L = (j.lines[key] || []).filter(r => r.value != null);
       if (L.length) tr.push({ type: "scatter", mode: "lines", line: { shape: "hv", color: hexA(cl, 0.8), width: 1.4, dash: "dash" }, name: nm, x: L.map(r => etx(r.t)), y: L.map(r => px(r.value)), hovertemplate: `${nm} %{y:,.0f}<extra></extra>` });
@@ -180,7 +182,7 @@ Object.assign(R, {
       title: { text: `<b>${esc(uName(S.u))} · ${esc(j.title)} by strike through the session</b>${lastP ? `<br><span style="font-size:12px;color:#8fb4ff">● ${esc(unit)} ${fmt(lastP, 2)}</span>` : ""}`, x: 0.5, xanchor: "center", font: { size: 16, color: "#ffffff" } },
       margin: { l: 92, r: 150, t: 70, b: 50 }, showlegend: false, hovermode: "closest", annotations: ann, shapes,
       hoverlabel: { bgcolor: "#163a8a", bordercolor: "#3d8bff", font: { color: "#ffffff", family: "IBM Plex Sans, Segoe UI, sans-serif", size: 13 }, align: "left" },
-      xaxis: { showgrid: false, zeroline: false, tickformat: "%I:%M %p", color: "#c9d6ee", showspikes: true, spikemode: "across", spikedash: "dot", spikecolor: "#8fb4ff", spikethickness: 1 },
+      xaxis: { rangeslider: { visible: false }, showgrid: false, zeroline: false, tickformat: "%I:%M %p", color: "#c9d6ee", showspikes: true, spikemode: "across", spikedash: "dot", spikecolor: "#8fb4ff", spikethickness: 1 },
       yaxis: { showgrid: false, zeroline: false, tickformat: ",d", color: "#c9d6ee", range: yr, showspikes: true, spikemode: "across", spikedash: "dot", spikecolor: "#8fb4ff", spikethickness: 1 } };
     const meaning = { gex: "Green: positive gamma (dealers dampen moves, price tends to pin or reject). Red: negative gamma (dealers chase, moves speed up).",
       dex: "Modeled dealer delta by strike (the same sign scenario as the Delta exposure tab). Bigger, brighter blocks are strikes carrying more of the delta dealers hedge; where the blocks shift as price moves is where hedging flows are concentrated.",
@@ -191,7 +193,7 @@ Object.assign(R, {
     $("view").innerHTML = `<div class="panel"><h2>Interval map, ${esc(uName(S.u))} ${esc(j.day)}: ${esc(j.title)}${sc === "0dte" ? " (0DTE)" : ""}</h2>${head}
       <p class="dim" style="margin:4px 0 8px">${esc(meaning)}</p>
       <div id="im1" class="chart imchart" style="height:680px"></div>
-      <p class="dim">${esc(j.note)}Prices are ${k ? esc(root) + " (" + esc(j.ratio_from) + ")" : esc(uName(S.u)) + " units (save a basis on Key levels for futures prices)"}. Dot size and brightness follow the size at that strike and moment; the heaviest strikes of the day are tagged on the left and named on the right.</p></div>`;
+      <p class="dim">${esc(j.note)}Prices are ${k ? esc(root) + " (" + esc(cd.ratio ? "measured against the index in the same minutes" : j.ratio_from) + ")" : esc(uName(S.u)) + " units (save a basis on Key levels for futures prices)"}. Dot size and brightness follow the size at that strike and moment; the heaviest strikes of the day are tagged on the left and named on the right.</p></div>`;
     hook();
     plot("im1", tr, L0, { gate: true });
   },

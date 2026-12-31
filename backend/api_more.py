@@ -15,6 +15,7 @@ from .services import analytics as an
 from .services import intraday as idy, market
 from .services.importance import short_tag
 from .services.narrative import build_case
+from .data_clock import day_series
 from .timeutil import ET, UTC, iso, parse_ts, to_et
 
 INSTRUMENT_TO = {"NQ": "_NDX", "MNQ": "_NDX", "ES": "_SPX", "MES": "_SPX"}
@@ -157,8 +158,7 @@ def register(app, h):
         return sorted(out, key=lambda x: x["t"])
 
     def series(u, name, day):
-        a, _ = _day_bounds(day)
-        return _in_day(db.metric_series(u, name, since=a), day)
+        return day_series(db, u, name, *_day_bounds(day))
 
     def oi_change_any(u):
         """Overnight open-interest change from the once-a-day profiles; falls back to two stored full snapshots."""

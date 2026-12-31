@@ -341,8 +341,8 @@ function alreadyInCards(a, k, root) {
 Object.assign(R, {
   async stackmap() {
     const want = { underlying: S.u, convention: $("conv").value, min_families: S.smk || 3, tol_pct: S.smt || 0.05 };
-    const j = await api("/analytics/stack-map", want), m = j.meta, rg = j.regime, root = j.futures_root || "NQ", ix = uName(S.u);
-    const k = j.spot_futures ? j.spot_futures / j.spot : 1, nqOn = k !== 1, F = v => v == null ? "-" : fmt(v * k, 2);
+    const [j, cd] = await Promise.all([api("/analytics/stack-map", want), getCandles()]), m = j.meta, rg = j.regime, root = j.futures_root || "NQ", ix = uName(S.u);
+    const k = cd.ratio || (j.spot_futures ? j.spot_futures / j.spot : 1), nqOn = k !== 1, F = v => v == null ? "-" : fmt(v * k, 2);
     const pill = c => `<span style="background:${CALLCOL[c][0]};color:${CALLCOL[c][1]};padding:3px 10px;border-radius:4px;font-weight:700;font-size:.85em">${c}</span>`;
     const chips = s => s.family_names.map(n => `<span class="badge" style="margin:0 4px 4px 0">${esc(n)}</span>`).join("");
     const card_ = s => `<div class="lmrow" style="border-left:4px solid ${CALLCOL[s.call][2]}">
@@ -355,7 +355,7 @@ Object.assign(R, {
     const inp = j.inputs;
     $("view").innerHTML = panel(`Stack map, ${S.u}`, m, `
       <div class="toolbar"><label>At least<select id="smk">${[2, 3, 4, 5].map(n => `<option value="${n}">${n} different kinds</option>`).join("")}</select></label>
-        <label>Within<select id="smt">${[[0.03, "0.03% (tight)"], [0.05, "0.05%"], [0.08, "0.08% (loose)"]].map(([v, t]) => `<option value="${v}">${t} of price, about ${fmt(j.spot * k * v / 100, 0)} pts</option>`).join("")}</select></label>
+        <label>Within<select id="smt">${[[0.03, "0.03% (tight)"], [0.05, "0.05%"], [0.08, "0.08% (loose)"]].map(([v, t]) => `<option value="${v}">${t} of price, about ${fmt(j.spot * k * v / 100, 0)} pts</option>`).join("")}</select></label>${cd.candles.length ? candleSel("smtf") : ""}
         <span class="dim">${inp.levels} levels from ${Object.keys(inp.by_family).length} kinds went in. Prices in ${nqOn ? esc(root) : esc(ix)}.</span></div>
       <h3>Is the high or low of the day already in?</h3>${alreadyInCards(j.already_in, k, root)}
       <div id="smc" class="chart" style="height:560px"></div>
@@ -370,8 +370,10 @@ Object.assign(R, {
     $("smk").value = String(S.smk || 3); $("smt").value = String(S.smt || 0.05);
     $("smk").onchange = () => { S.smk = +$("smk").value; saveUI(); render(); };
     $("smt").onchange = () => { S.smt = +$("smt").value; saveUI(); render(); };
-    const P = j.price, tl = P.map(p => hm12(etx(p.t))), tr = [], sh = [], an = [];
-    if (P.length) tr.push({ type: "scatter", mode: "lines", x: tl, y: P.map(p => p.price * k), name: "Price", line: { color: "#fff", width: 2 }, hovertemplate: "Price %{y:,.2f}<extra></extra>" });
+    candleHook("smtf");
+    const P = j.price, tl = P.map(p => etx(p.t)), tr = [], sh = [], an = [];
+    if (cd.candles.length) tr.push(candleTrace(cd.candles, cd.candle_minutes));
+    else if (P.length) tr.push({ type: "scatter", mode: "lines", x: tl, y: P.map(p => p.price * k), name: "Price", line: { color: "#fff", width: 2 }, hovertemplate: "Price %{y:,.2f}<extra></extra>" });
     const pad = Math.max(2, j.spot * k * 0.00012);
     j.stacks.forEach(s => {
       const col = CALLCOL[s.call][2], lo = s.low * k - pad, hi = s.high * k + pad, op = s.tier === "Very stacked" ? 0.34 : 0.2;
@@ -383,7 +385,7 @@ Object.assign(R, {
     if (j.high != null) { sh.push(hline(j.high * k, "#3fb96a", "dot")); sh.push(hline(j.low * k, "#e5534b", "dot")); }
     const ys = [...j.stacks.flatMap(s => [s.low * k, s.high * k]), ...P.map(p => p.price * k)];
     plot("smc", tr, LAY(`Stacked areas and today's price (${nqOn ? root : ix})`, { shapes: sh, annotations: an, showlegend: false, hovermode: "closest",
-      xaxis: { type: "category", nticks: 12, gridcolor: "#1c2229" }, yaxis: { gridcolor: "#1c2229", tickformat: ",.0f", range: ys.length ? [Math.min(...ys) - 20 * k, Math.max(...ys) + 20 * k] : undefined },
+      xaxis: { nticks: 12, gridcolor: "#1c2229", rangeslider: { visible: false } }, yaxis: { gridcolor: "#1c2229", tickformat: ",.0f", range: ys.length ? [Math.min(...ys) - 20 * k, Math.max(...ys) + 20 * k] : undefined },
       margin: { l: 60, r: 170, t: 40, b: 40 } }));
   }
 });

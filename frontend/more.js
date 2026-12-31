@@ -40,34 +40,36 @@ Object.assign(R, {
 
   // ---- session charts -----------------------------------------------------------------------------------------------------
   async session() {
-    const j = await api("/charts/session", { underlying: S.u, day: S.sday || "", scope: S.sscope || "all" });
+    const [j, cd] = await Promise.all([api("/charts/session", { underlying: S.u, day: S.sday || "", scope: S.sscope || "all" }), getCandles(S.sday)]);
+    const nk = cd.ratio || 1, NQ = cd.candles.length > 0, U = v => v == null ? v : v * nk;                    // with NQ candles the first two charts are in NQ points
     const days = j.days.length ? j.days : [j.day];
     $("view").innerHTML = panel(`Session charts, ${S.u}, ${j.day}`, null, `
-      <div class="toolbar"><label>Day${sel("sday", days.map(d => [d, d]), j.day)}</label><label>GEX map uses${sel("sscope", [["all", "All expiries"], ["0dte", "0DTE only"]], j.scope)}</label></div>
+      <div class="toolbar"><label>Day${sel("sday", days.map(d => [d, d]), j.day)}</label><label>GEX map uses${sel("sscope", [["all", "All expiries"], ["0dte", "0DTE only"]], j.scope)}</label>${NQ ? candleSel("s_tf") : ""}</div>
       ${j.gex_map.times.length ? "" : note("Nothing stored for this day yet. The charts fill in while the app collects data (about every 2 minutes during the session).")}
-      <h3>1. Dealer gamma by strike through the day</h3><div id="s1" class="chart tall"></div><p class="hint">${esc(j.notes.gex_map)} Blue = positive gamma (moves get absorbed), purple = negative (moves can extend). White = price, gold dashed = gamma flip, green / red = call and put walls.</p>
-      <h3>2. Price against the expected-move cone</h3><div id="s2" class="chart"></div><p class="hint">${esc(j.notes.cone)}${j.day_move ? ` Today's expected move: ${fmt(j.day_move.points, 0)} points.` : ""}</p>
+      <h3>1. Dealer gamma by strike through the day</h3><div id="s1" class="chart tall"></div><p class="hint">${esc(j.notes.gex_map)} Blue = positive gamma (moves get absorbed), purple = negative (moves can extend). ${NQ ? "Candles = NQ" : "White = price"}, gold dashed = gamma flip, green / red = call and put walls.</p>
+      <h3>2. Price against the expected-move cone</h3><div id="s2" class="chart"></div><p class="hint">${esc(j.notes.cone)}${j.day_move ? ` Today's expected move: ${fmt(U(j.day_move.points), 0)} points.` : ""}</p>
       <h3>3. Dealer gamma at the current price</h3><div id="s3" class="chart"></div><p class="hint">${esc(j.notes.gamma)} Bars use every expiry; the cyan line is 0DTE only.</p>
       <h3>4. Call vs put volume through the day</h3><div id="s4" class="chart"></div><p class="hint">${esc(j.notes.flow)} When price rises while the net line falls (puts winning), the move has less support.</p>`);
+    candleHook("s_tf");
     $("sday").onchange = () => { S.sday = $("sday").value; render(); };
     $("sscope").onchange = () => { S.sscope = $("sscope").value; render(); };
-    const px = j.price, priceTr = (yaxis) => ({ type: "scatter", mode: "lines", x: px.map(p => etx(p.t)), y: px.map(p => p.price), name: "Price", line: { color: "#fff", width: 2 }, yaxis });
-    const step = (arr, n, c, dash) => arr.length ? [{ type: "scatter", mode: "lines", x: arr.map(p => etx(p.t)), y: arr.map(p => p.value), name: n, line: { color: c, width: 1.6, dash, shape: "hv" } }] : [];
+    const px = j.price, priceTr = (yaxis) => ({ type: "scatter", mode: "lines", x: px.map(p => etx(p.t)), y: px.map(p => p.price), name: "Price", line: { color: "#fff", width: 2 }, yaxis }), mainTr = NQ ? candleTrace(cd.candles, cd.candle_minutes) : priceTr("y"), noSlide = { rangeslider: { visible: false }, gridcolor: "#262c34" };
+    const step = (arr, n, c, dash) => arr.length ? [{ type: "scatter", mode: "lines", x: arr.map(p => etx(p.t)), y: arr.map(p => U(p.value)), name: n, line: { color: c, width: 1.6, dash, shape: "hv" } }] : [];
     const G = j.gex_map;
-    const pv = px.map(p => p.price), pad = pv.length ? Math.max(0.006 * pv[pv.length - 1], (j.day_move ? j.day_move.points : 0) * 1.5) : 0;
+    const pv = px.map(p => U(p.price)), pad = pv.length ? Math.max(0.006 * pv[pv.length - 1], (j.day_move ? U(j.day_move.points) : 0) * 1.5) : 0;
     const yr = pv.length ? [Math.min(...pv) - pad, Math.max(...pv) + pad] : undefined;
-    if (G.times.length) plot("s1", [{ type: "heatmap", x: G.times.map(etx), y: G.strikes, z: G.z, colorscale: DIV, zmid: 0, colorbar: { title: "Net GEX", thickness: 12 }, hoverongaps: false, name: "Net GEX",
-        hovertemplate: "%{x}<br>Strike %{y}<br>Net GEX %{z:.3s}<extra></extra>" }, priceTr("y")].concat(step(j.flip, "Gamma flip", "#e6b422", "dash"), step(j.call_wall, "Call wall", "#3fb96a"), step(j.put_wall, "Put wall", "#e5534b")),
-      LAY("Net GEX by strike over the session (ET)", { yaxis: { title: "Strike / price", gridcolor: "#262c34", range: yr }, margin: { l: 70, r: 20, t: 44, b: 90 } }));
+    if (G.times.length) plot("s1", [{ type: "heatmap", x: G.times.map(etx), y: G.strikes.map(U), z: G.z, colorscale: DIV, zmid: 0, colorbar: { title: "Net GEX", thickness: 12 }, hoverongaps: false, name: "Net GEX",
+        hovertemplate: "%{x}<br>Strike %{y}<br>Net GEX %{z:.3s}<extra></extra>" }, mainTr].concat(step(j.flip, "Gamma flip", "#e6b422", "dash"), step(j.call_wall, "Call wall", "#3fb96a"), step(j.put_wall, "Put wall", "#e5534b")),
+      LAY("Net GEX by strike over the session (ET)", { xaxis: noSlide, yaxis: { title: NQ ? "NQ" : "Strike / price", gridcolor: "#262c34", range: yr }, margin: { l: 70, r: 20, t: 44, b: 90 } }));
     if (j.cone.length) {
-      const C = j.cone, x = C.map(c => etx(c.t));
+      const C = j.cone.map(c => ({ t: c.t, up1: U(c.up1), dn1: U(c.dn1), up2: U(c.up2), dn2: U(c.dn2) })), x = C.map(c => etx(c.t));
       plot("s2", [{ type: "scatter", mode: "lines", x, y: C.map(c => c.up2), line: { width: 0 }, hoverinfo: "skip", showlegend: false },
         { type: "scatter", mode: "lines", x, y: C.map(c => c.dn2), fill: "tonexty", fillcolor: "rgba(125,183,255,0.10)", line: { width: 0 }, name: "2 x expected move" },
         { type: "scatter", mode: "lines", x, y: C.map(c => c.up1), line: { width: 0 }, hoverinfo: "skip", showlegend: false },
         { type: "scatter", mode: "lines", x, y: C.map(c => c.dn1), fill: "tonexty", fillcolor: "rgba(125,183,255,0.22)", line: { width: 0 }, name: "1 x expected move" },
         { type: "scatter", mode: "lines", x, y: C.map(c => c.up1), line: { color: "#7db7ff", width: 1, dash: "dot" }, showlegend: false, hoverinfo: "skip" },
         { type: "scatter", mode: "lines", x, y: C.map(c => c.dn1), line: { color: "#7db7ff", width: 1, dash: "dot" }, showlegend: false, hoverinfo: "skip" },
-        priceTr("y")], LAY("Price inside the expected-move cone from the 9:30 price", { shapes: j.open ? [hline(j.open.price, "#8a8f98", "dot")] : [] }));
+        mainTr], LAY("Price inside the expected-move cone from the 9:30 price", { xaxis: noSlide, shapes: j.open ? [hline(U(j.open.price), "#8a8f98", "dot")] : [] }));
     } else $("s2").innerHTML = '<p class="dim">No cone for this day: it needs a price within 30 minutes of 9:30 and a stored expected move.</p>';
     if (j.gamma_at_spot.length) {
       const g = j.gamma_at_spot;

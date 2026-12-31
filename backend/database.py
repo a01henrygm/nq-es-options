@@ -155,10 +155,10 @@ class Database:
 
     def metric_series(self, underlying, name, since=None, limit=5000):
         """Like metric_history but with the stored detail (decoded) and an optional start time (ISO, UTC)."""
-        q = "SELECT value,detail,calculated_at FROM analytics WHERE underlying=? AND name=?" + (" AND calculated_at>=?" if since else "") + " ORDER BY id DESC LIMIT ?"
+        q = "SELECT value,detail,calculated_at,snapshot_id FROM analytics WHERE underlying=? AND name=?" + (" AND calculated_at>=?" if since else "") + " ORDER BY id DESC LIMIT ?"
         with self.conn() as c:
             rows = c.execute(q, (underlying, name, since, limit) if since else (underlying, name, limit)).fetchall()
-        return [{"value": r["value"], "detail": json.loads(r["detail"]) if r["detail"] else None, "t": r["calculated_at"]} for r in rows][::-1]
+        return [{"value": r["value"], "detail": json.loads(r["detail"]) if r["detail"] else None, "t": r["calculated_at"], "sid": r["snapshot_id"]} for r in rows][::-1]
 
     def latest_metric_before(self, underlying, name, before):
         """The newest stored record of one metric calculated before `before` (ISO, UTC), with its detail decoded. None if there is none."""

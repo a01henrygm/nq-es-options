@@ -1009,7 +1009,7 @@ def create_app(primary_settings: Settings, primary_db: Database, primary_collect
                                        bias_for=bias_for, regime_for=regime_for, upcoming_events=upcoming_events, now_fn=now_fn, primary_db=primary_db,
                                        oi_change=oi_change, reactions=reactions))
     from .api_quant import register as register_quant
-    register_quant(app, SimpleNamespace(db=db, settings=settings, snapshot=snapshot, meta=meta, underlying_ok=underlying_ok,
+    register_quant(app, SimpleNamespace(db=db, primary_db=primary_db, settings=settings, snapshot=snapshot, meta=meta, underlying_ok=underlying_ok,
                                         futures_mapper=futures_mapper, futures_converter=futures_converter, now_fn=now_fn, levels_payload=levels_payload, reactions=reactions,
                                         as_of=as_of, prev_oi_for=prev_oi_for, bias_for=bias_for, upcoming_events=upcoming_events))
     from .api_extras import register as register_extras
