@@ -177,6 +177,31 @@ def test_surface_unavailable_with_too_little_data():
     assert s["available"] is False and "at least two" in s["note"]
 
 
+def _tilted(slope):
+    cons = _multi_expiry(2)
+    for c in cons:
+        c.iv = 0.20 - slope * (c.strike / 500.0 - 1)                      # a straight skew: puts dearer when slope is positive
+    return an.vol_sides(an.clean_iv(cons, 500.0, NOW), 500.0)
+
+
+def test_vol_sides_name_the_side_with_more_vol_at_equal_distance():
+    puts, calls, even = _tilted(1.0), _tilted(-1.0), _tilted(0.0)
+    assert [x["lead"] for x in puts] == ["puts"] * 2 and [x["lead"] for x in calls] == ["calls"] * 2 and [x["lead"] for x in even] == ["even"] * 2
+    x = puts[1]; r = x["ref"]
+    assert x["atm"] == pytest.approx(0.20, abs=1e-3) and 500 - r["put_strike"] == pytest.approx(r["call_strike"] - 500)
+    assert r["dist"] == pytest.approx(x["sd"]) and x["gap"] == pytest.approx(2 * r["dist"], abs=2e-3)
+    assert x["points"][0]["put"] == x["points"][0]["call"]
+
+
+def test_vol_sides_never_read_past_the_last_quote():
+    cl = an.clean_iv(_multi_expiry(2), 500.0, NOW)
+    cl["expiries"][0]["points"] = [p for p in cl["expiries"][0]["points"] if p["strike"] <= 515]      # calls quoted only 3% out
+    x = an.vol_sides(cl, 500.0)[0]
+    assert all(p["call"] is None for p in x["points"] if p["dist"] > 0.0301) and x["ref"]["call_strike"] <= 515
+    cl["expiries"][0]["points"] = [p for p in cl["expiries"][0]["points"] if p["strike"] <= 500]      # no call side: left out, not guessed
+    assert len(an.vol_sides(cl, 500.0)) == 1
+
+
 # ---- unusual volume and delta profile ---------------------------------------------------------------
 def test_unusual_volume_flags_outlier_strike_only():
     cons = make_chain(n_strikes=31)

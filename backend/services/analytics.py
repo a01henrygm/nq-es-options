@@ -369,6 +369,28 @@ def build_surface(cleaned, spot, min_points=6):
             "note": "Gaps are filled by straight-line interpolation between neighbouring strikes of the same expiry. Nothing is extrapolated."}
 
 
+def vol_sides(cleaned, spot, min_points=3):
+    """Put side against call side, per expiry: the IV of the put a distance below price beside the call the same distance above it, so the
+    two are comparable. Out-of-the-money quotes only, read between quoted strikes, never past the last one. The lead is judged one
+    standard deviation out (price x IV x sqrt(time)), or at the farthest distance quoted on both sides when that is closer."""
+    out = []
+    for r in cleaned["expiries"]:
+        ks, vs = [p["strike"] for p in r["points"]], [p["iv"] for p in r["points"]]
+        if sum(k < spot for k in ks) < min_points or sum(k > spot for k in ks) < min_points:
+            continue
+        at = lambda k: _interp(k, ks, vs) if ks[0] <= k <= ks[-1] else None
+        atm, lo, hi = at(spot), 1 - ks[0] / spot, ks[-1] / spot - 1
+        sd = atm * (max(r["dte"], 0.02) / 365.25) ** 0.5
+        both, far = min(lo, hi), min(max(lo, hi), 4 * sd)
+        pts = [{"dist": far * i / 40, "put": at(spot * (1 - far * i / 40)), "call": at(spot * (1 + far * i / 40))} for i in range(41)]
+        one = lambda d: {"dist": d, "put_strike": spot * (1 - d), "call_strike": spot * (1 + d), "put": at(spot * (1 - d)), "call": at(spot * (1 + d))}
+        ref = one(min(sd, both * (1 - 1e-9)))
+        gap = ref["put"] - ref["call"]
+        out.append({"expiry": r["expiry"], "dte": r["dte"], "atm": atm, "sd": sd, "ref": ref, "full_sd": both >= sd, "gap": gap,
+                    "lead": "puts" if gap > 0.01 else "calls" if gap < -0.01 else "even", "points": pts})
+    return out
+
+
 def walls(contracts, spot, now, max_dte=7):
     """Call wall = strike above spot with the most call open interest; put wall = strike below with the most put open
     interest, among expirations within max_dte days. Falls back to today's volume when open interest is all zero."""

@@ -147,6 +147,7 @@ def test_iv_and_surface_endpoints_return_clean_data():
     s = c.get("/api/analytics/surface", params={"underlying": "QQQ"}).json()
     d = s["data"]
     assert d["available"] and len(d["z"]) == 4 and len(d["z"][0]) == len(d["strikes"]) and s["meta"]["provider"] == "fake"
+    assert len(s["sides"]) == 4 and all(x["lead"] in ("puts", "calls", "even") and "put_futures" in x["ref"] for x in s["sides"])
     thin = c.get("/api/analytics/surface", params={"underlying": "QQQ", "min_points": 40}).json()["data"]
     assert thin["available"] is False
 

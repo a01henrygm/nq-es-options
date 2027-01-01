@@ -33,6 +33,12 @@ Symbols differ by source: Cboe uses `_NDX` and `_SPX`; Massive uses `QQQ` and `S
 index options). Set them with `CBOE_UNDERLYINGS` and `MASSIVE_UNDERLYINGS` in `.env`. Futures prices and the basis you type
 on the Levels tab are shared by both sources.
 
+## New in 1.57.0
+
+- **Vol surface: put side and call side.** A new part above the surface sets the put below price beside the call the same distance above it, per expiry, and says which side has more
+  vol, at what price (in NQ or ES points) and by how much. The lead is judged one standard deviation out; under 1 IV point apart counts as even. The chart shows both sides for one expiry.
+  The 3D view and the heatmap mark the price and name the put and call side, and **Side** shows one of them alone with the colors unchanged.
+
 ## New in 1.56.0
 
 - **Level drift: market type.** The background is colored by a hidden Markov model on NQ's 5-minute candles, 8:00 AM to 4:00 PM ET: blue quiet, purple trending, red expanding, with an off

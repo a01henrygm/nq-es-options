@@ -494,7 +494,13 @@ def create_app(primary_settings: Settings, primary_db: Database, primary_collect
         snap = snapshot(u)
         m, _, now = meta(snap)
         cl = an.clean_iv(whole_chain(u, snap, now), snap.spot, now, otm_only, max_spread, smooth)
-        return {"meta": m, "data": an.build_surface(cl, snap.spot, min_points), "cleaning": {"stats": cl["stats"], "method": cl["method"]}}
+        otm = cl if otm_only else an.clean_iv(whole_chain(u, snap, now), snap.spot, now, True, max_spread, smooth)
+        sides = an.vol_sides(otm, snap.spot)
+        conv, finfo = futures_converter(u, snap, now)
+        for x in sides:
+            x["ref"].update(put_futures=conv(x["ref"]["put_strike"]) if conv else None, call_futures=conv(x["ref"]["call_strike"]) if conv else None)
+        return {"meta": m, "data": an.build_surface(cl, snap.spot, min_points), "cleaning": {"stats": cl["stats"], "method": cl["method"]},
+                "sides": sides, "spot_futures": conv(snap.spot) if conv else None, "futures_root": finfo.get("root")}
 
     @app.get("/api/analytics/greeks")
     def greeks(underlying: str, expiration: str | None = None, convention: str = "standard"):
