@@ -98,7 +98,7 @@ export function mount(canvas, over, o = {}) {
   const KIND = ["cargo", "bulk", "box", "gas", "oil", "navy"], G = { lines: trails(uni), sky: trails(uni), news: pulses(uni), quakes: pulses(uni), planes: fleet(JET, 1.15, uni, 15000) }; for (const k of KIND) G[k] = fleet(SHIP, ["cargo", "bulk", "box"].includes(k) ? .95 : 1.3, uni, 4000); for (const k in G) sc.add(G[k]);
   const ct = new OrbitControls(cam, canvas); ct.enablePan = false; ct.enableDamping = true; ct.minDistance = 1.02; ct.maxDistance = 6; ct.zoomSpeed = .7;
   // the page keeps scrolling over the globe until the globe has been tapped; a tap anywhere else gives the page back
-  const arm = yes => { ct.enableZoom = yes; canvas.style.touchAction = yes ? "none" : "pan-y"; if (o.onArm) o.onArm(yes); }, away = e => { if (!canvas.isConnected) document.removeEventListener("pointerdown", away, true); else if (e.target !== canvas) arm(false); };
+  const arm = yes => { ct.enableZoom = yes; canvas.style.touchAction = yes ? "none" : "pan-y"; if (o.onArm) o.onArm(yes); }, away = e => { if (o.held && o.held()) return; if (!canvas.isConnected) document.removeEventListener("pointerdown", away, true); else if (e.target !== canvas) arm(false); };
   arm(false); document.addEventListener("pointerdown", away, true);
   const calm = matchMedia("(prefers-reduced-motion: reduce)"), on = Object.assign({ news: true, quakes: true, oil: true, gas: true, cargo: true, planes: true, chokes: true, box: true, bulk: true, navy: true }, o.on);
   const LN = {}, ICON = o.icons || {}; let det = null, asked = false, pts = [], heads = [], level = null, seenAt = 0, seenKey = "";
@@ -117,13 +117,13 @@ export function mount(canvas, over, o = {}) {
         ctx.strokeStyle = col; ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(dx > 0 ? x : x + W2, dy > 0 ? y : y + H2); ctx.stroke(); ctx.fillStyle = "rgba(0,0,0,.86)"; ctx.fillRect(x, y, W2, H2); ctx.globalAlpha = strong === true ? 1 : .55; ctx.strokeRect(x + .5, y + .5, W2 - 1, H2 - 1); ctx.globalAlpha = 1;
         ctx.textBaseline = "top"; ctx.fillStyle = col; ctx.font = `600 12px ${F}`; ctx.fillText(top, x + 7, y + 5); if (bot) { ctx.fillStyle = "#E8E8E8"; ctx.font = `500 11px ${F}`; ctx.fillText(bot, x + 7, y + 20); } return; } };
     const named = marks(alt, icons), P = wherePick(); if (P) { ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.5; ctx.strokeRect(P[0] - 13, P[1] - 13, 26, 26); ctx.lineWidth = 1; if (pick.top) box(P, pick.top, pick.bot, "#FFFFFF", true); }
-    if (on.chokes) for (const c of D.straits) { const q = at(c.lat, c.lon); if (!q) continue; ctx.fillStyle = "#FFA028"; ctx.beginPath(); ctx.moveTo(q[0], q[1] - 6); ctx.lineTo(q[0] + 6, q[1]); ctx.lineTo(q[0], q[1] + 6); ctx.lineTo(q[0] - 6, q[1]); ctx.fill(); if (w > 500 || alt < 1.5 || c.top) box(q, c.name.toUpperCase(), c.note, "#FFA028", c.top ? 2 : false); }
+    if (on.chokes) for (const c of D.straits) { const q = at(c.lat, c.lon); if (!q) continue; ctx.fillStyle = "#FFA028"; ctx.beginPath(); ctx.moveTo(q[0], q[1] - 6); ctx.lineTo(q[0] + 6, q[1]); ctx.lineTo(q[0], q[1] + 6); ctx.lineTo(q[0] - 6, q[1]); ctx.fill(); if (w > 500 && (c.note || alt < 1.5) || alt < .9 || c.top) box(q, c.name.toUpperCase(), c.note, "#FFA028", c.top ? 2 : false); }
     tags(named, free, used); if (det) places(alt, used, free);
   }
   // Markers: the more important one of a crowd stands for it, with the number behind it. Recounted when the zoom or the data changes, so turning the globe never reshuffles them.
   function group(alt) {
     const lv = Math.round(Math.log(alt) / Math.log(1.25)); if (lv === level) return; level = lv;
-    const rad = Math.pow(1.25, lv) * .573 / Math.max(300, h) * (small ? 30 : 26), H = new Map(), key = (x, y, z) => x + "," + y + "," + z; heads = [];
+    const rad = Math.pow(1.25, lv) * .573 / Math.max(300, h) * (small ? 38 : 28), H = new Map(), key = (x, y, z) => x + "," + y + "," + z; heads = [];
     for (const m of pts) { const x = Math.floor(m.v.x / rad), y = Math.floor(m.v.y / rad), z = Math.floor(m.v.z / rad); let best = null, bd = rad;
       for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (let k = -1; k < 2; k++) for (const c of H.get(key(x + i, y + j, z + k)) || []) { const d = c.v.distanceTo(m.v); if (d < bd) { bd = d; best = c; } }
       if (best) { best.all.push(m); continue; } const c = { m, v: m.v, all: [m], q: null }; heads.push(c); const K = key(x, y, z); H.has(K) ? H.get(K).push(c) : H.set(K, [c]); }
@@ -171,7 +171,7 @@ export function mount(canvas, over, o = {}) {
       const s = new Date(d.now * 1000), day = (Date.UTC(s.getUTCFullYear(), s.getUTCMonth(), s.getUTCDate()) - Date.UTC(s.getUTCFullYear(), 0, 0)) / 864e5; ll(-23.44 * Math.cos(2 * Math.PI * (day + 10) / 365), 180 - (s.getUTCHours() + s.getUTCMinutes() / 60) * 15, 1, sun);
       if (replay) for (const k of KIND) G[k].past(D.trails, replay.t); else uni.past.value = 24.2;
     },
-    points(list) { pts = list.map(m => ({ ...m, v: ll(m.lat, m.lon, 1, new V()) })).sort((a, b) => (b.pri || 0) - (a.pri || 0)); level = null; },
+    arm, points(list) { pts = list.map(m => ({ ...m, v: ll(m.lat, m.lon, 1, new V()) })).sort((a, b) => (b.pri || 0) - (a.pri || 0)); level = null; },
     lines(k, rows, c) { const old = LN[k]; if (old) { sc.remove(old.mesh); old.mesh.geometry.dispose(); old.mesh.material.dispose(); } const m = ground(rows, c.q || 100, c.color, c.opacity || .8, c.dash, uni); m.visible = !!on[k]; sc.add(m); LN[k] = { mesh: m, rows, q: c.q || 100, pick: c.pick !== false }; },
     detail(d) { const pack = (L, name, rank, cap) => { const P = new Float32Array(L.length * 3), a = new V(); L.forEach((r, i) => { ll(r[1], r[2], 1, a); P.set([a.x, a.y, a.z], i * 3); }); return { n: L.map(name), r: L.map(rank), c: cap && L.map(cap), p: P, w: [] }; };
       det = { countries: pack(d.countries, r => r[0].toUpperCase(), r => r[3]), states: pack(d.stateNames, r => r[0], r => r[3]), cities: pack(d.cities, r => r[0], r => r[3], r => r[4]) };

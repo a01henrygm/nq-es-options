@@ -106,12 +106,10 @@ def test_rss_quakes_planes_prices_and_straits(g):
     assert g.give("quakes", B({"features": [{"id": "q", "geometry": {"coordinates": [139.0, 35.0, 10]}, "properties": {"mag": 5.1, "place": "T", "time": NOW * 1000, "url": "https://x.test"}}]}))
     assert g.give("planes", B({"now": NOW * 1000, "ac": [{"hex": "ae1", "flight": "RCH1 ", "t": "C17", "lat": 50, "lon": 8, "track": 90, "alt_baro": 31000, "gs": 440, "seen_pos": 1}, {"hex": "ae2"}, {"hex": "ae3", "lat": 1, "lon": 1, "alt_baro": "ground"}]}))
     assert g.give("prices:CL=F", B({"chart": {"result": [{"meta": {"regularMarketPrice": 70.0, "chartPreviousClose": 69.0, "regularMarketTime": NOW}}]}}))
-    rows = [{"attributes": {"date": f"{y}-12-{d:02d}", "portname": "Strait of Hormuz", "n_tanker": n, "n_total": 2 * n, "n_container": 1, "n_dry_bulk": 2}} for y, n in ((2026, 5), (2025, 20)) for d in range(15, 25)]
-    assert g.give("straits", B({"features": rows}))
     d = g.page()
     assert [(n["place"], n["kind"], n["area"]) for n in d["news"]] == [("Novorossiysk", "energy", False)] and d["news"][0]["title"].endswith("& port")
     assert len(d["planes"]) == 1 and d["quakes"][0]["mag"] == 5.1 and d["prices"][0] == {"name": "WTI", "price": 70.0, "change": 1.45, "t": NOW}
-    assert d["straits"] == [{"name": "Hormuz", "lat": 26.57, "lon": 56.25, "tankers": 5.0, "ships": 10.0, "container": 1.0, "bulk": 2.0, "day": "2026-12-24", "year": -75}]
+    assert len(d["straits"]) == 10 and d["straits"][0] == {"name": "Hormuz", "lat": 26.57, "lon": 56.25} and not any("PortWatch" in x["name"] or x["name"] in ("Strait counts", "US fleet") for x in d["sources"])
 
 
 def zipped(text):
@@ -205,13 +203,6 @@ def test_ship_attacks_read_the_shared_text_list():
     j = {"t": {"c": ["id", "type", "vessel_type", "place", "lat", "lon", "ts", "fire", "text"], "k": [1, 2, 3, 8], "r": [[7, 0, 1, 2, 26.0, 56.0, NOW - 86400, 1, 3], [8, 0, 1, 2, 0, 0, NOW, 0, 3], [9, 0, 1, 2, 26.0, 56.0, NOW - 200 * 86400, 0, 3]]}, "s": ["Attack", "Tanker", "Off Test", "A long text"]}
     e = gf.read_ukmto(json.dumps(j), NOW)
     assert len(e) == 1 and e[0]["title"] == "Attack: Off Test" and e[0]["info"] == "A long text" and e[0]["size"] == "fire" and e[0]["status"] == "reported"
-
-
-def test_fleet_report_pins_harbors_and_seas():
-    body = "&lt;p class=&quot;wp-caption-text&quot;&gt;USS Gerald R. Ford (CVN-78) in the Red Sea. US Navy photo&lt;/p&gt;".replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", '"') + "<h2>In Japan</h2><p>USS <em>George Washington</em> (CVN-73) is in port in Yokosuka.</p><h2>In the Arabian Sea</h2><p>The carrier USS <em>Theodore Roosevelt</em> (CVN-71) is operating in the Arabian Sea.</p><p>Carrier Air Wing 11, aboard USS <em>Theodore Roosevelt</em> (CVN-71), homeported at Naval Station Norfolk.</p><p>USS <em>George H.W. Bush</em> (CVN-77) is operating in the Arabian Sea.</p>"
-    r = gf.read_usni(f"<rss><item><title>Tracker: Test</title><link>https://u.test</link><pubDate>Mon, 28 Dec 2026 18:00:00 GMT</pubDate><content:encoded><![CDATA[{body}]]></content:encoded></item></rss>".replace("<rss>", "<rss><item><title>Old</title><pubDate>Mon, 07 Dec 2026 18:00:00 GMT</pubDate></item>"), NOW)
-    d = {x["id"]: x for x in r}
-    assert set(d) == {"fleet:CVN-73", "fleet:CVN-71", "fleet:CVN-77"} and d["fleet:CVN-73"]["lat"] == 35.29 and not d["fleet:CVN-73"]["rough"] and abs(d["fleet:CVN-71"]["lat"] - 16) < 1 and d["fleet:CVN-71"]["rough"] and d["fleet:CVN-71"]["place"] == "Arabian Sea"
 
 
 def test_gdelt_places_read_like_places():

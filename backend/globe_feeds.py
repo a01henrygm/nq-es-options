@@ -1,8 +1,8 @@
-"""The Globe tab's second set of feeds (1.59.0): natural events, airspace, attacks on ships, the US fleet, and news sorted by subject. All free, none needs a key.
+"""The Globe tab's second set of feeds (1.59.0): natural events, airspace, attacks on ships, and news sorted by subject. All free, none needs a key.
 
 Every row says what kind of knowledge it is, and the page shows it:
   live       measured or issued minutes ago (weather service alerts, tsunami messages, US airspace limits)
-  delayed    a real observation that is hours to a week old (fires, floods, the weekly fleet and volcano reports)
+  delayed    a real observation that is hours to a week old (fires, floods, the weekly volcano report)
   reported   what a news story or an agency says happened; not confirmed by Q DATA
   computed   worked out here from other rows (conflict zones), with the rule written down"""
 from __future__ import annotations
@@ -17,8 +17,8 @@ from math import cos, hypot, radians
 from .services.places import find
 
 INFRA = "https://a01henrygm.github.io/nq-es-options/globe-infra.json"
-CREDITS = ["NASA EONET", "GDACS", "NOAA NHC, NWS and tsunami.gov", "Smithsonian Global Volcanism Program", "FAA", "UKMTO (Open Government Licence)", "USNI News", "Global Energy Monitor (CC BY 4.0)"]
-EVENTS = {"eonet", "gdacs", "nhc", "nws", "tsunami", "volcano", "tfr", "ukmto", "usni"}
+CREDITS = ["NASA EONET", "GDACS", "NOAA NHC, NWS and tsunami.gov", "Smithsonian Global Volcanism Program", "FAA", "UKMTO (Open Government Licence)", "Global Energy Monitor (CC BY 4.0)"]
+EVENTS = {"eonet", "gdacs", "nhc", "nws", "tsunami", "volcano", "tfr", "ukmto"}
 
 
 def feeds(now: float) -> dict:
@@ -27,7 +27,7 @@ def feeds(now: float) -> dict:
             "tsunami:us": ("https://www.tsunami.gov/events/xml/PAAQAtom.xml", 120, False), "tsunami:pacific": ("https://www.tsunami.gov/events/xml/PHEBAtom.xml", 120, False),
             "volcano": ("https://volcano.si.edu/news/WeeklyVolcanoRSS.xml", 21600, False),
             "tfr": ("https://tfr.faa.gov/geoserver/TFR/ows?service=WFS&version=1.1.0&request=GetFeature&typeName=TFR:V_TFR_LOC&maxFeatures=400&outputFormat=application/json&srsname=EPSG:4326", 600, False),
-            "ukmto": ("https://hormuz.data-tracking.net/api/incidents", 1800, False), "usni": ("https://news.usni.org/category/fleet-tracker/feed", 21600, False), "infra": (INFRA, 43200, True)}
+            "ukmto": ("https://hormuz.data-tracking.net/api/incidents", 1800, False), "infra": (INFRA, 43200, True)}
 
 
 def _t(v):
@@ -161,7 +161,7 @@ def read_volcano(text, now):
     return out
 
 
-# ---- airspace, ships under attack, the US fleet ----
+# ---- airspace, ships under attack ----
 def read_tfr(text, now):
     out, seen = [], set()
     for f in json.loads(text)["features"]:
@@ -194,53 +194,7 @@ def read_ukmto(text, now):
     return out
 
 
-SEAS = {"Arabian Sea": (16, 64), "Red Sea": (20, 38.5), "Gulf of Aden": (12.3, 47.5), "Gulf of Oman": (24.8, 58.3), "Persian Gulf": (26.9, 51.5), "Mediterranean Sea": (35, 18), "Eastern Mediterranean": (34, 30), "Mediterranean": (35, 18), "Caribbean Sea": (15, -72), "Caribbean": (15, -72),
-        "North Sea": (56.5, 3), "Norwegian Sea": (67, 3), "Baltic Sea": (57.5, 19.5), "Atlantic Ocean": (35, -50), "Atlantic": (35, -50), "Philippine Sea": (19, 131), "South China Sea": (13, 114), "East China Sea": (28, 125), "Sea of Japan": (39.5, 134), "Gulf of Thailand": (9.5, 102),
-        "Eastern Pacific": (28, -125), "Western Pacific": (18, 145), "South Pacific": (-20, -160), "Pacific Ocean": (20, -160), "Pacific": (20, -160), "Indian Ocean": (-5, 75), "Coral Sea": (-16, 153), "Virginia Capes": (36.5, -74.5), "Southern California": (32, -119)}
-HARBORS = {"Yokosuka": (35.29, 139.67), "Sasebo": (33.16, 129.71), "Norfolk": (36.95, -76.33), "San Diego": (32.69, -117.15), "Bremerton": (47.56, -122.64), "Pearl Harbor": (21.35, -157.95), "Guam": (13.45, 144.66), "Busan": (35.1, 129.04), "Singapore": (1.32, 104.02), "Bahrain": (26.21, 50.61),
-           "Newport News": (36.98, -76.44), "Mayport": (30.39, -81.4), "Souda Bay": (35.49, 24.12), "Rota": (36.62, -6.33), "Haifa": (32.82, 35.0), "Okinawa": (26.35, 127.8), "Split": (43.5, 16.44), "Naples": (40.84, 14.27)}
-BIG = re.compile(r"USS ([A-Z][\w.'\-\s]+?) \((CVN|LHD|LHA)-(\d+)\)")
-AREA = re.compile("|".join(sorted(map(re.escape, SEAS), key=len, reverse=True)))
-
-
-def read_usni(text, now):
-    """The newest weekly report: each US carrier and big-deck amphibious ship, pinned at the harbor its sentence names, else in the middle of the sea its section is about."""
-    items = [i for i in re.findall(r"<item[\s>].*?</item>", text, re.S) if _t(_xml(i, "pubDate"))]
-    if not items:
-        raise ValueError("no report")
-    it = max(items, key=lambda i: _t(_xml(i, "pubDate")))
-    t, url, title = _t(_xml(it, "pubDate")), _xml(it, "link"), _xml(it, "title")
-    m = re.search(r"<content:encoded>(.*?)</content:encoded>", it, re.S)
-    body = html.unescape(re.sub(r"<!\[CDATA\[|\]\]>", "", m[1] if m else ""))
-    body = re.sub(r"<figcaption.*?</figcaption>|<p[^>]*wp-caption-text.*?</p>", " ", body, flags=re.S)
-    place, where, found = None, None, {}
-    for block in re.split(r"</(?:h\d|p|li|div)>", body):
-        txt = re.sub(r"\s+", " ", html.unescape(_TAG.sub(" ", block))).strip()
-        head = re.match(r"In (?:the |and around )?([A-Z][\w .\-]{2,40})$", txt)
-        if head:
-            sea = AREA.search(head[1])
-            where, place = head[1], SEAS[sea[0]] if sea else (find(head[1]) or [None, None, None])[1:3]
-            continue
-        if re.search(r"US (?:Navy|Marine Corps|Army) photo", txt):
-            continue
-        for sent in re.split(r"(?<=[.!?]) (?=[A-Z])", txt.replace("George H.W. Bush", "George H.W.\u00a0Bush")):
-            for s in BIG.finditer(sent):
-                k = f"{s[2]}-{s[3]}"
-                if k in found and found[k][4]:
-                    continue
-                port = next((p for p in HARBORS if re.search(rf"\b(?:in port|moored|pierside|arrived|returned|pulled)\b.*\b{p}\b", sent)), None)
-                sea = AREA.search(sent)
-                at = HARBORS[port] if port else SEAS[sea[0]] if sea and "homeport" not in sent else place
-                if at and at[0] is not None:
-                    found[k] = (s[1].replace("\u00a0", " "), at, port or (sea[0] if sea and "homeport" not in sent else where), s[2], bool(port or sea))
-    if not found:
-        raise ValueError("no ships in the report")
-    return [ev("fleet", k, f"USS {n} ({k})", at[0] + .9 * (i % 3 - 1) * (not in_port), at[1] + 1.1 * (i // 3) * (not in_port), t, "USNI News Fleet Tracker, weekly", url, "delayed", info=f"{'Aircraft carrier' if c == 'CVN' else 'Amphibious assault ship'}, {w}. {title}.",
-               vessel="Aircraft carrier" if c == "CVN" else "Amphibious assault ship", place=w, rough=not in_port)
-            for i, (k, (n, at, w, c, _)) in enumerate(sorted(found.items())) for in_port in [w in HARBORS]]
-
-
-READ = {"eonet": read_eonet, "gdacs": read_gdacs, "nhc": read_nhc, "nws": read_nws, "tsunami": read_tsunami, "volcano": read_volcano, "tfr": read_tfr, "ukmto": read_ukmto, "usni": read_usni, "infra": lambda text, now: json.loads(text)["made"]}
+READ = {"eonet": read_eonet, "gdacs": read_gdacs, "nhc": read_nhc, "nws": read_nws, "tsunami": read_tsunami, "volcano": read_volcano, "tfr": read_tfr, "ukmto": read_ukmto, "infra": lambda text, now: json.loads(text)["made"]}
 
 # ---- news by subject ----
 TAGS = [("missiles", r"missiles?|drones?|rockets?|uavs?|air ?strikes?|shahed|icbm|air defen[cs]es?|intercept(?:s|ed|ion)?"), ("drills", r"military (?:drills?|exercises?|maneuvers)|naval (?:drills?|exercises?)|war games?|joint (?:drills?|exercises?|patrols?)|live[- ]fire|drills"),

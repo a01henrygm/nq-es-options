@@ -9,8 +9,8 @@
   planes      military aircraft sending their position (adsb.lol)    15 seconds
   rss:*       headlines, pinned where the headline says              1 minute
   gdelt       world events with a place, from GDELT                  15 minutes
-  quakes, prices, straits                                            1 minute, 1 minute, 6 hours
-  the 1.59.0 feeds (storms, fires, floods, volcanoes, tsunamis, US weather alerts and airspace limits, attacks on ships, the US fleet, pipelines and ports): globe_feeds.py
+  quakes, prices                                                     1 minute each
+  the 1.59.0 feeds (storms, fires, floods, volcanoes, tsunamis, US weather alerts and airspace limits, attacks on ships, pipelines and ports): globe_feeds.py
 
 Nothing here is estimated. A ship is drawn where it last reported, with the time of that report; a move is only ever drawn between two reports that
 were received. A feed that fails says so and keeps its last answer with its time. When the tab is closed only the ship feeds run, every 30 minutes,
@@ -42,11 +42,11 @@ OW = {"malacca": (0, 98, 7, 106), "gibraltar": (34, -9, 38, 0), "channel": (49, 
 RSS = {"BBC": "https://feeds.bbci.co.uk/news/world/rss.xml", "Al Jazeera": "https://www.aljazeera.com/xml/rss/all.xml", "Guardian": "https://www.theguardian.com/world/rss",
        "NYT": "https://rss.nytimes.com/services/xml/rss/nyt/World.xml", "CNBC": "https://www.cnbc.com/id/100003114/device/rss/rss.html"}
 PRICES = {"CL=F": "WTI", "BZ=F": "BRENT", "NG=F": "NAT GAS", "GC=F": "GOLD"}
-STRAITS = [("Hormuz", 26.57, 56.25, "hormuz"), ("Bab el-Mandeb", 12.6, 43.35, "mandeb"), ("Suez Canal", 30.5, 32.34, "suez"), ("Malacca", 2.5, 101.4, "malacca"), ("Turkish Straits", 41.1, 29.07, "bosp"), ("Danish Straits", 55.9, 12.7, "oresund|danish"),
-           ("Panama Canal", 9.1, -79.7, "panama"), ("Taiwan Strait", 24.5, 119.5, "taiwan"), ("Gibraltar", 35.95, -5.6, "gibraltar"), ("Cape of Good Hope", -34.8, 18.4, "good hope")]
+STRAITS = [("Hormuz", 26.57, 56.25), ("Bab el-Mandeb", 12.6, 43.35), ("Suez Canal", 30.5, 32.34), ("Malacca", 2.5, 101.4), ("Turkish Straits", 41.1, 29.07), ("Danish Straits", 55.9, 12.7),
+           ("Panama Canal", 9.1, -79.7), ("Taiwan Strait", 24.5, 119.5), ("Gibraltar", 35.95, -5.6), ("Cape of Good Hope", -34.8, 18.4)]
 GROUPS = {"Headlines": ("rss:",), "World events": ("gdelt",), "Ships, Hormuz": ("hormuznow", "hormuz"), "Ships, Red Sea": ("bab",), "Ships, Baltic": ("baltic", "vessels"), "Ships, other areas": ("ow:",),
-          "Military aircraft": ("planes",), "Earthquakes": ("quakes",), "Oil and gold prices": ("prices:",), "Strait counts": ("straits",), "Storms, fires, floods": ("eonet", "gdacs", "nhc"), "US weather alerts": ("nws",), "Tsunami alerts": ("tsunami:",),
-          "Volcano reports": ("volcano",), "US airspace limits": ("tfr",), "Attacks on ships": ("ukmto",), "US fleet": ("usni",), "Warships on AIS": ("owm:",), "Pipelines, LNG, ports": ("infra",)}
+          "Military aircraft": ("planes",), "Earthquakes": ("quakes",), "Oil and gold prices": ("prices:",), "Storms, fires, floods": ("eonet", "gdacs", "nhc"), "US weather alerts": ("nws",), "Tsunami alerts": ("tsunami:",),
+          "Volcano reports": ("volcano",), "US airspace limits": ("tfr",), "Attacks on ships": ("ukmto",), "Warships on AIS": ("owm:",), "Pipelines, LNG, ports": ("infra",)}
 SHIPS = ("hormuznow", "hormuz", "bab", "baltic", "vessels", "ow:", "owm:")
 DAY, OPEN = 86400, 180                                    # OPEN: the tab counts as open this long after it last asked
 _W = lambda words: re.compile(r"\b(?:" + words + r")\b", re.I)
@@ -268,28 +268,6 @@ def read_price(text: str) -> dict:
     return {"price": p, "change": round(100 * (p / c - 1), 2) if c else None, "t": int(m["regularMarketTime"])}
 
 
-def read_straits(text: str) -> list:
-    """Ships a day, average of the last seven days counted, next to the same seven dates a year earlier. Danish Straits is PortWatch's Oresund count."""
-    days, cols = {}, ("n_tanker", "n_total", "n_container", "n_dry_bulk")
-    for f in json.loads(text)["features"]:
-        r = f["attributes"]
-        d = r["date"][:10] if isinstance(r["date"], str) else datetime.fromtimestamp(r["date"] / 1000, timezone.utc).strftime("%Y-%m-%d")
-        days.setdefault(str(r.get("portname")), {})[d] = [r.get(c) or 0 for c in cols]
-    out = []
-    for name, a, b, rx in STRAITS:
-        d = next((v for k, v in days.items() if re.search(rx, k, re.I)), {})
-        last = sorted(d)[-7:]
-        if len(last) < 7:
-            continue
-        old = [d[x] for x in (str(int(y[:4]) - 1) + y[4:] for y in last) if x in d]
-        now = [sum(d[x][i] for x in last) / 7 for i in range(4)]
-        then = sum(x[0] for x in old) / len(old) if len(old) >= 5 else None
-        out.append({"name": name, "lat": a, "lon": b, "tankers": round(now[0], 1), "ships": round(now[1], 1), "container": round(now[2], 1), "bulk": round(now[3], 1), "day": last[-1], "year": round(100 * (now[0] / then - 1)) if then else None})
-    if not out:
-        raise ValueError("no strait counts")
-    return out
-
-
 class Globe:
     """Everything the tab shows. due() says what to download now, give() and fail() take the answers."""
 
@@ -317,9 +295,7 @@ class Globe:
         f = {"hormuznow": ("https://hormuz.now/api/snapshot", 60, True), "hormuz": ("https://hormuz.data-tracking.net/api/ships", 1800, False),
              "bab": ("https://hormuz.data-tracking.net/api/bab/ships", 1800, False),
              "vessels": ("https://meri.digitraffic.fi/api/ais/v1/vessels", 3600, True), "baltic": (f"https://meri.digitraffic.fi/api/ais/v1/locations?from={int(now - 1800) * 1000}", 60, True),
-             "planes": ("https://api.adsb.lol/v2/mil", 15 if not self.phone else 30, False), "quakes": ("https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_day.geojson", 60, True),
-             "straits": ("https://services9.arcgis.com/weJ1QsnbMYJlCHdG/arcgis/rest/services/Daily_Chokepoints_Data/FeatureServer/0/query?f=json&outFields=date,portname,n_tanker,n_total,n_container,n_dry_bulk&returnGeometry=false"
-                         "&resultRecordCount=5000&maxRecordCountFactor=5&where=" + quote(when), 21600, True)}
+             "planes": ("https://api.adsb.lol/v2/mil", 15 if not self.phone else 30, False), "quakes": ("https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_day.geojson", 60, True)}
         if self.plane_site % 2:
             f["planes"] = ("https://opendata.adsb.fi/api/v2/mil", *f["planes"][1:])
         for k, (a, b, c, d) in OW.items():
@@ -432,7 +408,7 @@ class Globe:
             old.update({r["url"]: r for r in rows})
             rows = list(old.values())
         else:
-            rows = {"planes": read_planes, "quakes": read_quakes, "straits": read_straits}.get(name, read_price)(text)
+            rows = {"planes": read_planes, "quakes": read_quakes}.get(name, read_price)(text)
         with self.lock:
             self.data[name] = rows
             if name.startswith(SHIPS):
@@ -541,9 +517,9 @@ class Globe:
                 groups.append({"name": label, "at": int(max(ok)) if ok else None, "waiting": not ok and not bad and bool(st), "failed": len(bad), "of": len(st), "error": next((v["error"] for _, v in st if v.get("error")), None) if not ok else None})
             first = min((v[0][0] for v in tr.values()), default=None)
             return {"now": int(now), "ships": ships, **({"trails": tr, "flown": fl, "since": first} if more else {}), "events": gf.merge(events), "zones": self._zones(news), "infra_at": self.state.get("infra", {}).get("at"), "planes": self.data.get("planes", []) if now - (self.state.get("planes", {}).get("at") or 0) < 900 else [],
-                    "news": news[:400], "quakes": self.data.get("quakes", []), "straits": self.data.get("straits", []),
+                    "news": news[:400], "quakes": self.data.get("quakes", []), "straits": [{"name": n, "lat": a, "lon": b} for n, a, b in STRAITS],
                     "prices": [{"name": n, **self.data["prices:" + k]} for k, n in PRICES.items() if "prices:" + k in self.data], "sources": [g for g in groups if g["of"]],
-                    "credits": ["hormuz.now", "hormuz.data-tracking.net (CC BY 4.0)", "Open Waters AIS", "Fintraffic / digitraffic.fi (CC BY 4.0)", "adsb.lol (ODbL)", "adsb.fi", "GDELT", "IMF PortWatch", "USGS", *gf.CREDITS, "GeoNames (CC BY 4.0)", "Natural Earth"]}
+                    "credits": ["hormuz.now", "hormuz.data-tracking.net (CC BY 4.0)", "Open Waters AIS", "Fintraffic / digitraffic.fi (CC BY 4.0)", "adsb.lol (ODbL)", "adsb.fi", "GDELT", "IMF PortWatch (port list)", "USGS", *gf.CREDITS, "GeoNames (CC BY 4.0)", "Natural Earth"]}
 
 
 class GlobeFeed:

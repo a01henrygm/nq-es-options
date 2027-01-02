@@ -170,21 +170,6 @@ def ports():
         a, b = p.get("lat") or f["geometry"]["y"], p.get("lon") or f["geometry"]["x"]
         n = {k: int(p.get("vessel_count_" + k) or 0) for k in ("total", "container", "dry_bulk", "tanker")}
         out.append([text(p.get("portname")), round(a, 3), round(b, 3), text(p.get("country")), f"{n['total']:,} ship calls a year: {n['container']:,} container, {n['dry_bulk']:,} bulk, {n['tanker']:,} tanker", n["total"], str(p.get("portid"))])
-    try:                                                     # how busy each port is now: the last seven days counted against the same dates a year earlier
-        last = get(q("Daily_Ports_Data", where="1=1", outFields="date", orderByFields="date DESC", resultRecordCount=1, returnGeometry="false"))["features"][0]["attributes"]["date"]
-        end = time.strptime(last[:10], "%Y-%m-%d") if isinstance(last, str) else time.gmtime(last / 1000)
-        e = time.mktime(end)
-        day = lambda t: time.strftime("%Y-%m-%d", time.localtime(t))
-        calls = []
-        for back in (0, 364):
-            w = f"date > DATE '{day(e - (7 + back) * 86400)}' AND date <= DATE '{day(e - back * 86400)}'"
-            r = get(q("Daily_Ports_Data", where=w, returnGeometry="false", groupByFieldsForStatistics="portid", outStatistics=json.dumps([{"statisticType": "sum", "onStatisticField": "portcalls", "outStatisticFieldName": "n"}]), resultRecordCount=2000))["features"]
-            calls.append({str(x["attributes"]["portid"]): x["attributes"]["n"] or 0 for x in r})
-        for p in out:
-            a, b = calls[0].get(p[6]), calls[1].get(p[6])
-            p.append([round(a), round(100 * (a / b - 1)), day(e)] if a is not None and b and b >= 7 else None)
-    except Exception as x:
-        print("port activity:", type(x).__name__, str(x)[:200])
     return {"ports": out}
 
 
