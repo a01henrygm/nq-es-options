@@ -10,9 +10,43 @@ import urllib.parse
 import urllib.request
 
 GEM = "https://publicgemdata.nyc3.cdn.digitaloceanspaces.com/"
-SRC = {"oil": GEM + "GOIT/2025-03/goit_2025-04-09.geojson", "gas": GEM + "ggit/2026-03/ggit_map_2026-02-20.geojson", "nuclear": GEM + "gnpt/2025-08/gnpt_map_2025-08-28.geojson"}
+MAPS = "https://raw.githubusercontent.com/GlobalEnergyMonitor/interim-maps/main/trackers/"            # the config of each public map names its newest data file
+WORK = "https://raw.githubusercontent.com/GlobalEnergyMonitor/oil-and-gas-maps/main/trackers/"            # their working copy, used only when the published file is gone
+SRC = {"oil": ("goit", GEM + "interim_maps/goit_map_2026-06.1.geojson", [WORK + "goit/goit_map_latest.geojson"]),
+       "gas": ("ggit", GEM + "Current_maps/ggit-lng/ggit-lng_map_2026-10-v2.geojson", [WORK + "ggit/ggit_map_latest.geojson", WORK + "ggit-goget-gogpt/lng_map_latest.geojson"]),
+       "nuclear": ("gnpt", GEM + "Current_maps/gnpt/gnpt_map_2026-08.geojson", [])}
 PW = "https://services9.arcgis.com/weJ1QsnbMYJlCHdG/arcgis/rest/services/"
 KEEP = {"operating": "Operating", "construction-plus": "Being built", "construction": "Being built"}
+
+
+def first(p, *names):
+    return next((p[n] for n in names if p.get(n) not in (None, "", "--")), "")
+
+
+def plain(p):
+    """The same fields under the same names, whichever of their files this came from."""
+    return {"name": text(first(p, "name", "PipelineName")), "status": KEEP.get(str(first(p, "status-legend", "status", "Status")).lower()), "areas": text(str(first(p, "areas", "all-countries", "country-area1", "CountriesOrAreas")).replace(";", ", ").replace(" ,", ",")),
+            "owner": text(re.sub(r"\s*\[[^\]]*\]", "", str(first(p, "owner", "Owner")))), "cap": first(p, "capacity-table", "capacity", "Capacity"), "unit": first(p, "units-of-m", "CapacityUnits"), "kind": str(first(p, "tracker-display", "tracker-custom", "FacilityType")).lower(), "fuel": str(first(p, "fuel", "Fuel"))}
+
+
+def newest(part):
+    """The features of a data file: the address in the map's own config first, then the last known address, then the working copy. Returns (features, where from)."""
+    folder, known, work = SRC[part]
+    urls = [known]
+    try:
+        with urllib.request.urlopen(MAPS + folder + "/config.js", timeout=60) as r:
+            m = re.search(r"""^\s*geojson:\s*['"](https://publicgemdata[^'"]+)""", r.read().decode(), re.M)
+        urls = [m[1]] + [u for u in urls if u != m[1]] if m else urls
+    except OSError:
+        pass
+    for u in urls:
+        try:
+            return get(u, 2)["features"], u
+        except (OSError, ValueError) as e:
+            print(part, u, type(e).__name__, str(e)[:80])
+    if not work:
+        raise ValueError("no file")
+    return [f for u in work for f in get(u)["features"]], "working copy"
 
 
 def get(url, tries=3):
@@ -78,13 +112,13 @@ def pipes(features, want=lambda p: True, least=60):
     """[[name, info, line, line...]], longest first. Only pipelines that run or are being built, and at least `least` km long."""
     out = {}
     for f in features:
-        p = f["properties"]
-        st = KEEP.get(str(p.get("status-legend") or p.get("status")).lower())
+        p = plain(f["properties"])
+        st = p["status"]
         ls = [l for l in parts(f["geometry"])[0] if len(l) > 1]
         if not st or not ls or not want(p):
             continue
-        k = (text(p.get("name")) or "Pipeline", st)
-        e = out.setdefault(k, {"km": 0, "info": ", ".join(x for x in (st, text(p.get("areas")), text(p.get("owner"))) if x), "lines": []})
+        k = (p["name"] or "Pipeline", st)
+        e = out.setdefault(k, {"km": 0, "info": ", ".join(x for x in (st, p["areas"], p["owner"]) if x), "lines": []})
         e["km"] += sum(map(length, ls))
         e["lines"] += [x for x in map(pack, ls) if x]
     return [[k[0], e["info"], *e["lines"]] for k, e in sorted(out.items(), key=lambda kv: -kv[1]["km"]) if e["km"] >= least and e["lines"]]
@@ -94,30 +128,37 @@ def spots(features, info, want=lambda p: True):
     """One row per site: units at the same site are added up."""
     out = {}
     for f in features:
-        p, pts = f["properties"], parts(f["geometry"])[1]
-        st = KEEP.get(str(p.get("status-legend") or p.get("status")).lower())
+        p, pts = plain(f["properties"]), parts(f["geometry"])[1]
+        st = p["status"]
         if not st or not pts or not want(p):
             continue
-        k = (text(p.get("name")), round(pts[0][1], 1), round(pts[0][0], 1))
+        k = (p["name"], round(pts[0][1], 1), round(pts[0][0], 1))
         e = out.setdefault(k, {"at": pts[0], "cap": 0.0, "n": 0, "st": st, "p": p})
         e["n"] += 1
         e["st"] = "Operating" if "Operating" in (st, e["st"]) else st
         try:
-            e["cap"] += float(str(p.get("capacity") or p.get("capacity-table") or 0).replace(",", ""))
+            e["cap"] += float(str(p["cap"] or 0).replace(",", ""))
         except ValueError:
             pass
-    return [[k[0], round(e["at"][1], 3), round(e["at"][0], 3), text(e["p"].get("areas")), info(e)] for k, e in out.items() if k[0]]
+    return [[k[0], round(e["at"][1], 3), round(e["at"][0], 3), e["p"]["areas"], info(e)] for k, e in out.items() if k[0]]
 
 
 def gem(part):
-    fs = get(SRC[part])["features"]
+    fs, where = newest(part)
+    print(part, "from", where)
     if part == "oil":
-        return {"oil": pipes(fs)}
+        return {"oil": pipes(fs, lambda p: p["fuel"] != "CO2")}
     if part == "nuclear":
         return {"nuclear": spots(fs, lambda e: f"{e['st']}. {e['cap']:,.0f} MW, {e['n']} reactor{'s' * (e['n'] > 1)}")}
-    kind = lambda p: str(p.get("tracker-custom") or "")
-    lng = lambda e: f"{'Export' if 'export' in kind(e['p']) else 'Import'}. {e['st']}" + (f". {e['cap']:,.1f} million tonnes a year" if e["cap"] else "") + (f", {text(e['p'].get('owner'))}" if e["p"].get("owner") else "")
-    return {"gas": pipes(fs, lambda p: kind(p) == "GGIT", 120), "lng": spots(fs, lng, lambda p: "-" in kind(p))}
+    lng = lambda e: f"{'Export' if 'export' in e['p']['kind'] else 'Import'}. {e['st']}" + (f". {e['cap']:,.1f} million tonnes a year" if e["cap"] and e["p"]["unit"] in ("mtpa", "") else "") + (f", {e['p']['owner']}" if e["p"]["owner"] else "")
+    out, imp = (spots(fs, lng, lambda p, k=k: k in p["kind"]) for k in ("export", "import"))                     # a site that does both is one marker
+    at = {r[0]: r for r in out}
+    for r in imp:
+        if r[0] in at:
+            at[r[0]][4] += ". Also an import terminal"
+        else:
+            out.append(r)
+    return {"gas": pipes(fs, lambda p: "import" not in p["kind"] and "export" not in p["kind"], 120), "lng": out}
 
 
 def ports():
@@ -155,8 +196,8 @@ def main():
         except (OSError, ValueError):
             pass
     made = dict(old.get("made") or {})
-    for name, f, least, credit in (("oil", lambda: gem("oil"), 50, "Global Energy Monitor, Global Oil Infrastructure Tracker, March 2025 (CC BY 4.0)"), ("gas", lambda: gem("gas"), 50, "Global Energy Monitor, Global Gas Infrastructure Tracker, February 2026 (CC BY 4.0)"),
-                                   ("nuclear", lambda: gem("nuclear"), 100, "Global Energy Monitor, Global Nuclear Power Tracker, August 2025 (CC BY 4.0)"), ("ports", ports, 300, "IMF PortWatch")):
+    for name, f, least, credit in (("oil", lambda: gem("oil"), 50, "Global Energy Monitor, Global Oil Infrastructure Tracker, June 2026 (CC BY 4.0)"), ("gas", lambda: gem("gas"), 50, "Global Energy Monitor, Global Gas Infrastructure Tracker, October 2026 (CC BY 4.0)"),
+                                   ("nuclear", lambda: gem("nuclear"), 100, "Global Energy Monitor, Global Nuclear Power Tracker, August 2026 (CC BY 4.0)"), ("ports", ports, 300, "IMF PortWatch")):
         if name != "ports" and time.time() - old.get("at_" + name, 0) < 10 * 86400:                # these change a few times a year
             continue
         try:

@@ -234,6 +234,9 @@ def test_pipeline_file_is_kept_and_made_from_real_shapes(tmp_path, monkeypatch):
     f = [{"properties": {"name": "Test Pipeline", "status-legend": "operating", "areas": "Norway", "owner": "X"}, "geometry": {"type": "LineString", "coordinates": [[5, 60], [6, 61], [7, 62]]}}, {"properties": {"name": "Old", "status-legend": "retired"}, "geometry": {"type": "LineString", "coordinates": [[5, 60], [6, 61]]}},
          {"properties": {"name": "LNG", "tracker-custom": "GGIT-export", "status": "operating", "capacity": "5"}, "geometry": {"type": "Point", "coordinates": [5, 60]}}]
     assert j.pipes(f)[0][0] == "Test Pipeline" and len(j.pipes(f)) == 1 and j.pipes(f)[0][2][:2] == [500, 6000]
+    w = {"properties": {"PipelineName": "Work", "Status": "operating", "CountriesOrAreas": "Iraq;Iran", "Owner": "A [60%]; B [40%]"}, "geometry": {"type": "LineString", "coordinates": [[45, 30], [47, 32]]}}
+    assert j.pipes([w])[0][:2] == ["Work", "Operating, Iraq, Iran, A; B"]                                                          # their working copy names the fields differently
+    monkeypatch.setattr(j.urllib.request, "urlopen", lambda *a, **k: (_ for _ in ()).throw(OSError("offline")))
     monkeypatch.setattr(j, "get", lambda u, tries=3: {"features": []})
     old, out = tmp_path / "old.json", tmp_path / "new.json"
     old.write_text(json.dumps({"oil": [["a", "b", [1, 2, 3, 4]]], "made": {"oil": "GEM"}}))

@@ -39,6 +39,11 @@ jobs:
           curl -fsS -m 60 -o prevglobe.json https://a01henrygm.github.io/nq-es-options/globe-infra.json || true
           python phone/globe_job.py site/globe-infra.json prevglobe.json || { [ -s prevglobe.json ] && cp prevglobe.json site/globe-infra.json; } || true
           ls -l site/globe-infra.json || true
+      - name: Which live Globe feeds answer (for information only)
+        if: github.event_name != 'schedule'
+        timeout-minutes: 6
+        continue-on-error: true
+        run: pip install -q -r requirements.txt && python phone/globe_check.py 2>/dev/null
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
