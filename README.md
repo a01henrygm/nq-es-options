@@ -33,6 +33,10 @@ Symbols differ by source: Cboe uses `_NDX` and `_SPX`; Massive uses `QQQ` and `S
 index options). Set them with `CBOE_UNDERLYINGS` and `MASSIVE_UNDERLYINGS` in `.env`. Futures prices and the basis you type
 on the Levels tab are shared by both sources.
 
+## New in 1.59.1
+
+- Globe: disaster alerts come from GDACS's public feed, place names in world events read cleanly, US ship positions always use the newest weekly report, and war stories pinned to Washington or the UN no longer make a conflict zone.
+
 ## New in 1.59.0
 
 - **Globe, 48 layers in seven groups**: energy (pipelines, refineries, terminals, LNG, offshore, strategic reserves, nuclear and power plants), trade (ports, port activity, canals, lanes, freight routes, land corridors),

@@ -23,4 +23,5 @@ for e in p["events"]:
 for k, v in by.items():
     print("EVENTS", k, len(v), v[:3])
 print("FLEET", [(e["title"], e.get("place")) for e in p["events"] if e["layer"] == "fleet"])
+print("FLEET REPORT", {e.get("info", "")[-70:] for e in p["events"] if e["layer"] == "fleet"})
 print("ZONES", [(z["place"], z["n"]) for z in p["zones"]])

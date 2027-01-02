@@ -145,7 +145,7 @@ def test_gdelt_end_to_end_through_the_computer_feed():
     f = gl.GlobeFeed(None, httpx.Client(transport=httpx.MockTransport(answer)), clock=lambda: float(NOW))
     f.fetch("gdelt", "http://data.gdeltproject.org/gdeltv2/lastupdate.txt")
     n = f.page()["news"]
-    assert [(x["title"], x["place"], x["kind"]) for x in n] == [("Missile strike on Kharkiv \u2013 officials", "Kharkiv, Kharkivska Oblast", "conflict")]
+    assert [(x["title"], x["place"], x["kind"]) for x in n] == [("Missile strike on Kharkiv \u2013 officials", "Kharkiv, Ukraine", "conflict")]
     f.fetch("hormuz", "https://hormuz.data-tracking.net/api/ships")
     assert "404" in f.globe.state["hormuz"]["error"]
 
@@ -182,8 +182,8 @@ from backend import globe_feeds as gf
 def test_natural_events_and_which_agency_wins(g):
     assert g.give("eonet", B({"events": [{"id": "E1", "title": "Tropical Storm Test", "link": "https://x.test", "categories": [{"id": "severeStorms"}], "sources": [{"id": "JTWC", "url": "https://x.test/j"}], "geometry": [{"date": ISO(90000), "type": "Point", "coordinates": [130.0, 15.0], "magnitudeValue": 45, "magnitudeUnit": "kts"}, {"date": ISO(3600), "type": "Point", "coordinates": [129.0, 16.0], "magnitudeValue": 60, "magnitudeUnit": "kts"}]},
         {"id": "E2", "title": "Test Prescribed Fire", "categories": [{"id": "wildfires"}], "geometry": [{"date": ISO(), "type": "Point", "coordinates": [1, 2]}]}]}))
-    assert g.give("gdacs", B({"features": [{"geometry": {"type": "Point", "coordinates": [129.2, 16.1]}, "properties": {"eventtype": "TC", "eventid": 9, "name": "Tropical Cyclone TEST", "alertlevel": "Orange", "datemodified": "2027-01-02T03:00:00", "url": {"report": "https://g.test"}}},
-        {"geometry": {"type": "Point", "coordinates": [0, 50]}, "properties": {"eventtype": "EQ", "eventid": 8}}]}))
+    gd = lambda kind, i, name: f"<item><title>{name}</title><link>https://g.test</link><pubDate>Sat, 02 Jan 2027 03:00:00 GMT</pubDate><geo:Point><geo:lat>16.1</geo:lat><geo:long>129.2</geo:long></geo:Point><gdacs:eventtype>{kind}</gdacs:eventtype><gdacs:alertlevel>Orange</gdacs:alertlevel><gdacs:eventid>{i}</gdacs:eventid></item>"
+    assert g.give("gdacs", B("<rss>" + gd("TC", 9, "Tropical Cyclone TEST") + gd("EQ", 8, "Quake") + "</rss>"))
     e = g.page()["events"]
     assert [(x["layer"], x["source"], x["alert"]) for x in e] == [("storms", "GDACS", "Orange")]                       # one storm, two agencies: the one with a level; no prescribed burns, quakes come from USGS
     assert g.give("nhc", B({"activeStorms": []})) and not g.give("nhc", b"<html>")
@@ -208,10 +208,14 @@ def test_ship_attacks_read_the_shared_text_list():
 
 
 def test_fleet_report_pins_harbors_and_seas():
-    body = "&lt;p class=&quot;wp-caption-text&quot;&gt;USS Gerald R. Ford (CVN-78) in the Red Sea. US Navy photo&lt;/p&gt;".replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", '"') + "<h2>In Japan</h2><p>USS <em>George Washington</em> (CVN-73) is in port in Yokosuka.</p><h2>In the Arabian Sea</h2><p>The carrier USS <em>Theodore Roosevelt</em> (CVN-71) is operating in the Arabian Sea.</p><p>Carrier Air Wing 11, aboard USS <em>Theodore Roosevelt</em> (CVN-71), homeported at Naval Station Norfolk.</p>"
-    r = gf.read_usni(f"<rss><item><title>Tracker: Test</title><link>https://u.test</link><pubDate>Mon, 28 Dec 2026 18:00:00 GMT</pubDate><content:encoded><![CDATA[{body}]]></content:encoded></item></rss>", NOW)
+    body = "&lt;p class=&quot;wp-caption-text&quot;&gt;USS Gerald R. Ford (CVN-78) in the Red Sea. US Navy photo&lt;/p&gt;".replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", '"') + "<h2>In Japan</h2><p>USS <em>George Washington</em> (CVN-73) is in port in Yokosuka.</p><h2>In the Arabian Sea</h2><p>The carrier USS <em>Theodore Roosevelt</em> (CVN-71) is operating in the Arabian Sea.</p><p>Carrier Air Wing 11, aboard USS <em>Theodore Roosevelt</em> (CVN-71), homeported at Naval Station Norfolk.</p><p>USS <em>George H.W. Bush</em> (CVN-77) is operating in the Arabian Sea.</p>"
+    r = gf.read_usni(f"<rss><item><title>Tracker: Test</title><link>https://u.test</link><pubDate>Mon, 28 Dec 2026 18:00:00 GMT</pubDate><content:encoded><![CDATA[{body}]]></content:encoded></item></rss>".replace("<rss>", "<rss><item><title>Old</title><pubDate>Mon, 07 Dec 2026 18:00:00 GMT</pubDate></item>"), NOW)
     d = {x["id"]: x for x in r}
-    assert set(d) == {"fleet:CVN-73", "fleet:CVN-71"} and d["fleet:CVN-73"]["lat"] == 35.29 and not d["fleet:CVN-73"]["rough"] and abs(d["fleet:CVN-71"]["lat"] - 16) < 1 and d["fleet:CVN-71"]["rough"] and d["fleet:CVN-71"]["place"] == "Arabian Sea"
+    assert set(d) == {"fleet:CVN-73", "fleet:CVN-71", "fleet:CVN-77"} and d["fleet:CVN-73"]["lat"] == 35.29 and not d["fleet:CVN-73"]["rough"] and abs(d["fleet:CVN-71"]["lat"] - 16) < 1 and d["fleet:CVN-71"]["rough"] and d["fleet:CVN-71"]["place"] == "Arabian Sea"
+
+
+def test_gdelt_places_read_like_places():
+    assert [gl.gdelt_place(x) for x in ("Mashhad, (IR30), Iran", "Jerusalem, Israel (general), Israel", "Houston, Texas, United States", "Kharkiv, Kharkivska Oblast, Ukraine", "")] == ["Mashhad, Iran", "Jerusalem, Israel", "Houston, Texas", "Kharkiv, Ukraine", ""]
 
 
 def test_subjects_and_conflict_zones():

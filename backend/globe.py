@@ -216,6 +216,12 @@ def read_rss(text: str, source: str, now: float) -> list:
     return out
 
 
+def gdelt_place(full: str) -> str:
+    """Mashhad, Khorasan, Iran -> Mashhad, Iran. Codes and notes in brackets go."""
+    p = [x for x in (re.sub(r"\s*\([^)]*\)", "", x).strip() for x in full.split(",")) if x]
+    return ", ".join(p[:2] if p[-1] == "United States" else [p[0]] + p[-1:] * (len(p) > 1)) if p else ""
+
+
 def read_gdelt(events: bytes, articles: bytes) -> list:
     """Events give the place (only towns and cities: whole countries are left out), the articles file gives each page's own title."""
     def lines(b):
@@ -240,7 +246,7 @@ def read_gdelt(events: bytes, articles: bytes) -> list:
         n = int(num(c[31]) or 0)
         if u not in best or n > best[u]["n"]:
             d = datetime.strptime(c[59].strip(), "%Y%m%d%H%M%S").replace(tzinfo=timezone.utc)
-            best[u] = {"title": title[u][:200], "url": u, "t": int(d.timestamp()), "kind": k, "place": ", ".join(x.strip() for x in c[52].split(",")[:2]), "lat": a, "lon": b, "area": False,
+            best[u] = {"title": title[u][:200], "url": u, "t": int(d.timestamp()), "kind": k, "place": gdelt_place(c[52]), "lat": a, "lon": b, "area": False,
                        "source": re.sub(r"^www\.", "", u.split("/")[2]), "n": n}
     seen, out = set(), []
     for r in sorted(best.values(), key=lambda r: -r["n"]):

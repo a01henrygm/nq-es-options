@@ -22,7 +22,7 @@ EVENTS = {"eonet", "gdacs", "nhc", "nws", "tsunami", "volcano", "tfr", "ukmto", 
 
 
 def feeds(now: float) -> dict:
-    return {"eonet": ("https://eonet.gsfc.nasa.gov/api/v3/events?status=open&days=30", 900, True), "gdacs": ("https://www.gdacs.org/gdacsapi/api/events/geteventlist/MAP", 900, False),
+    return {"eonet": ("https://eonet.gsfc.nasa.gov/api/v3/events?status=open&limit=500", 900, True), "gdacs": ("https://www.gdacs.org/xml/rss.xml", 900, False),
             "nhc": ("https://www.nhc.noaa.gov/CurrentStorms.json", 900, False), "nws": ("https://api.weather.gov/alerts/active?status=actual&severity=Extreme,Severe", 180, True),
             "tsunami:us": ("https://www.tsunami.gov/events/xml/PAAQAtom.xml", 120, False), "tsunami:pacific": ("https://www.tsunami.gov/events/xml/PHEBAtom.xml", 120, False),
             "volcano": ("https://volcano.si.edu/news/WeeklyVolcanoRSS.xml", 21600, False),
@@ -76,6 +76,8 @@ def read_eonet(text, now):
         if not layer or not pts or "prescribed" in e["title"].lower():
             continue
         g = max(pts, key=lambda g: _t(g["date"]))
+        if _t(g["date"]) < now - 30 * 86400:                     # their list keeps old fires and volcanoes open for months
+            continue
         v, u = g.get("magnitudeValue"), g.get("magnitudeUnit")
         out.append(ev(layer, e["id"], e["title"], g["coordinates"][1], g["coordinates"][0], _t(g["date"]), "NASA EONET" + (f", {e['sources'][0]['id']}" if e.get("sources") else ""), (e.get("sources") or [{}])[0].get("url") or e.get("link"), "delayed",
                       size=f"{v:,.0f} {u}" if v else None, path=[[_t(p["date"]), p["coordinates"][1], p["coordinates"][0]] for p in pts][-60:] if layer == "storms" and len(pts) > 1 else None))
@@ -86,16 +88,17 @@ GD = {"TC": "storms", "FL": "floods", "VO": "volcano", "WF": "fires", "DR": "wea
 
 
 def read_gdacs(text, now):
+    if "<rss" not in text:
+        raise ValueError("not the alert feed")
     out = []
-    for f in json.loads(text)["features"]:
-        p, g = f["properties"], f["geometry"]
-        layer = GD.get(p.get("eventtype"))
-        if not layer or g["type"] != "Point" or not _ok(g["coordinates"][1], g["coordinates"][0]):
+    for it in re.findall(r"<item[\s>].*?</item>", text, re.S):
+        layer, t = GD.get(_xml(it, "eventtype")), _t(_xml(it, "datemodified") or _xml(it, "pubDate"))
+        try:
+            a, b = (float(_xml(it, "lat")), float(_xml(it, "long"))) if _xml(it, "lat") else map(float, _xml(it, "point").split())
+        except ValueError:
             continue
-        t = _t(p.get("datemodified") or p.get("todate") or p.get("fromdate"))
-        if t and t > now - 14 * 86400:
-            out.append(ev(layer, f"g{p.get('eventid')}", p.get("name") or p.get("description") or p.get("eventname"), g["coordinates"][1], g["coordinates"][0], min(t, int(now)), "GDACS", (p.get("url") or {}).get("report"), "delayed",
-                          alert=p.get("alertlevel"), size=(p.get("severitydata") or {}).get("severitytext"), country=p.get("country")))
+        if layer and t and t > now - 14 * 86400 and _ok(a, b):
+            out.append(ev(layer, "g" + _xml(it, "eventid"), _xml(it, "title"), a, b, min(t, int(now)), "GDACS", _xml(it, "link"), "delayed", alert=_xml(it, "alertlevel"), size=_xml(it, "severity")[:80], country=_xml(it, "country"), info=_xml(it, "description")[:300]))
     return out
 
 
@@ -196,16 +199,16 @@ SEAS = {"Arabian Sea": (16, 64), "Red Sea": (20, 38.5), "Gulf of Aden": (12.3, 4
         "Eastern Pacific": (28, -125), "Western Pacific": (18, 145), "South Pacific": (-20, -160), "Pacific Ocean": (20, -160), "Pacific": (20, -160), "Indian Ocean": (-5, 75), "Coral Sea": (-16, 153), "Virginia Capes": (36.5, -74.5), "Southern California": (32, -119)}
 HARBORS = {"Yokosuka": (35.29, 139.67), "Sasebo": (33.16, 129.71), "Norfolk": (36.95, -76.33), "San Diego": (32.69, -117.15), "Bremerton": (47.56, -122.64), "Pearl Harbor": (21.35, -157.95), "Guam": (13.45, 144.66), "Busan": (35.1, 129.04), "Singapore": (1.32, 104.02), "Bahrain": (26.21, 50.61),
            "Newport News": (36.98, -76.44), "Mayport": (30.39, -81.4), "Souda Bay": (35.49, 24.12), "Rota": (36.62, -6.33), "Haifa": (32.82, 35.0), "Okinawa": (26.35, 127.8), "Split": (43.5, 16.44), "Naples": (40.84, 14.27)}
-BIG = re.compile(r"USS ([A-Z][\w.'\- ]+?) \((CVN|LHD|LHA)-(\d+)\)")
+BIG = re.compile(r"USS ([A-Z][\w.'\-\s]+?) \((CVN|LHD|LHA)-(\d+)\)")
 AREA = re.compile("|".join(sorted(map(re.escape, SEAS), key=len, reverse=True)))
 
 
 def read_usni(text, now):
     """The newest weekly report: each US carrier and big-deck amphibious ship, pinned at the harbor its sentence names, else in the middle of the sea its section is about."""
-    it = re.search(r"<item[\s>].*?</item>", text, re.S)
-    if not it:
+    items = [i for i in re.findall(r"<item[\s>].*?</item>", text, re.S) if _t(_xml(i, "pubDate"))]
+    if not items:
         raise ValueError("no report")
-    it = it[0]
+    it = max(items, key=lambda i: _t(_xml(i, "pubDate")))
     t, url, title = _t(_xml(it, "pubDate")), _xml(it, "link"), _xml(it, "title")
     m = re.search(r"<content:encoded>(.*?)</content:encoded>", it, re.S)
     body = html.unescape(re.sub(r"<!\[CDATA\[|\]\]>", "", m[1] if m else ""))
@@ -264,7 +267,7 @@ def merge(events: list) -> list:
 
 def zones(news: list) -> list:
     """Conflict zones: at least five different conflict stories of the last 24 hours within about 180 miles of each other. Counted, not judged."""
-    pts = [n for n in news if (n["kind"] == "conflict" or "missiles" in (n.get("tags") or [])) and not n.get("area")]
+    pts = [n for n in news if (n["kind"] == "conflict" or "missiles" in (n.get("tags") or [])) and not n.get("area") and not re.match(r"Washington|New York|United Nations", n["place"])]                 # officials speak there; the fighting is elsewhere
     dist = lambda a, b: hypot(a["lat"] - b["lat"], (a["lon"] - b["lon"]) * cos(radians(a["lat"]))) * 60
     key = [re.sub(r"\W+", "", p["title"].lower())[:40] for p in pts]
     near = [[j for j, p in enumerate(pts) if dist(c, p) < 155] for c in pts]
