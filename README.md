@@ -33,6 +33,10 @@ Symbols differ by source: Cboe uses `_NDX` and `_SPX`; Massive uses `QQQ` and `S
 index options). Set them with `CBOE_UNDERLYINGS` and `MASSIVE_UNDERLYINGS` in `.env`. Futures prices and the basis you type
 on the Levels tab are shared by both sources.
 
+## New in 1.60.1
+
+- Globe: real full screen on computers (Esc leaves it), with views, places and layers on top of the globe. On an iPhone it fills the app.
+
 ## New in 1.60.0
 
 - Globe: one-tap views (Overview, Ships, Energy, Military, Markets, Nature), a quieter start, and a FULL button. On a phone, details and layers open as sheets over the screen, and the controls are bigger.

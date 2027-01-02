@@ -183,10 +183,10 @@ Object.assign(R, {
     if (GB.g) { GB.g.stop(); GB.g = null; } GB.d = null; GB.pick = null; GB.got = 0; GB.view = null; GB.more = false; document.body.classList.remove("gbfull"); clearInterval(GB.t); const wide = innerWidth > 860, sel = (id, o, v) => `<select id="${id}" aria-label="${id === "gb_rg" ? "Region" : "Time"}">${Object.entries(o).map(([k, x]) => [k, x]).sort((a, b) => (b[0] === "all") - (a[0] === "all")).map(([k, x]) => `<option value="${k}"${k === String(v || "all") ? " selected" : ""}>${x[0]}</option>`).join("")}</select>`;
     $("view").innerHTML = `<div class="panel"><h2>Globe</h2>
       <div class="gb${!wide || S.gbPan === false ? " nolay" : ""}" id="gb"><aside class="gb-lay" id="gb_lay" aria-label="Layers">${gbPanel()}</aside><div class="gb-main"><div class="gb-px" id="gb_px"></div>
-        <div class="gb-bar"><button id="gb_lb" aria-pressed="${wide && S.gbPan !== false}">LAYERS</button>${sel("gb_rg", GBR, S.gbRg)}${sel("gb_hr", GBH, S.gbHr)}<button id="gb_rs">RESET</button></div>
+        <div class="gb-bar" id="gb_bar"><button id="gb_lb" aria-pressed="${wide && S.gbPan !== false}">LAYERS</button>${sel("gb_rg", GBR, S.gbRg)}${sel("gb_hr", GBH, S.gbHr)}<button id="gb_rs">RESET</button></div>
         <div class="gb-vw" id="gb_vw" aria-label="Views">${GBV.map(v => `<button data-gbv="${v[0]}">${v[1]}</button>`).join("")}</div>
         <div class="gb-stage"><canvas id="gb_gl" role="img" aria-label="3D globe with ships, aircraft, news, infrastructure and natural events"></canvas><canvas id="gb_ov" aria-hidden="true"></canvas><p class="gb-hint" id="gb_hint">Tap the globe to zoom</p><p class="gb-msg" id="gb_msg">Loading the globe...</p>
-          <div class="gb-mode"><button id="gb_live" aria-pressed="true">LIVE</button><button id="gb_replay" aria-pressed="false" disabled>REPLAY 24H</button><button id="gb_lf">LAYERS</button><button id="gb_full" aria-pressed="false">FULL</button><span id="gb_clock"></span></div>
+          <div class="gb-mode"><button id="gb_live" aria-pressed="true">LIVE</button><button id="gb_replay" aria-pressed="false" disabled>REPLAY 24H</button><button id="gb_lf">LAYERS</button><button id="gb_full" aria-pressed="false">FULL SCREEN</button><span id="gb_clock"></span></div>
         </div>
         <div class="gb-go" id="gb_go">${GBP.map(([n], i) => `<button data-gbp="${i}">${n}</button>`).join("")}</div>
         <div class="gb-sec"><h3>Strategic chokepoints ${gbTag("live")}</h3><div class="scroll"><table id="gb_str"></table></div><p class="hint">Ships heard within about 75 miles in the last two hours. A dash means no free receiver hears that place, not that it is empty.</p></div></div>
@@ -204,9 +204,17 @@ Object.assign(R, {
     document.querySelectorAll("[data-gbl]").forEach(b => b.onclick = () => { put(b.dataset.gbl, !gbOn(b.dataset.gbl)); done(); });
     document.querySelectorAll("[data-gba]").forEach(b => b.onclick = () => { const [g, y] = b.dataset.gba.split(":"); GBL.filter(l => l[1] === g).forEach(l => put(l[0], y === "1")); done(); });
     document.querySelectorAll("[data-gbg]").forEach(e => e.ontoggle = () => { S.gbGrp = [...document.querySelectorAll("[data-gbg]")].filter(x => x.open).map(x => x.dataset.gbg); saveUI(); });
-    const lay = on => { $("gb").classList.toggle("nolay", !on); $("gb_lb").setAttribute("aria-pressed", on); if (wide) { S.gbPan = on; saveUI(); } };
-    $("gb_lb").onclick = () => lay($("gb").classList.contains("nolay")); $("gb_lf").onclick = () => lay(true); $("gb_ld").onclick = () => lay(false);
-    $("gb_full").onclick = () => { const st = document.querySelector(".gb-stage"), on = st.classList.toggle("full"); document.body.classList.toggle("gbfull", on); $("gb_full").setAttribute("aria-pressed", on); $("gb_full").textContent = on ? "EXIT" : "FULL"; GB.g.arm(on); if (wide) on ? st.append($("gb_pick")) : document.querySelector(".gb-side").prepend($("gb_pick")); };
+    const stage = document.querySelector(".gb-stage"), full = () => stage.classList.contains("full");
+    const lay = (on, keep = true) => { $("gb").classList.toggle("nolay", !on); $("gb_lb").setAttribute("aria-pressed", on); if (wide && keep && !full()) { S.gbPan = on; saveUI(); } };
+    $("gb_lb").onclick = $("gb_lf").onclick = () => lay($("gb").classList.contains("nolay")); $("gb_ld").onclick = () => lay(false);
+    // full screen: the whole monitor where the device allows it (an iPhone does not), otherwise the whole window; Esc or EXIT leaves it
+    const big = on => {
+      if (on === full()) return; stage.classList.toggle("full", on); document.body.classList.toggle("gbfull", on); $("gb_full").setAttribute("aria-pressed", on); $("gb_full").textContent = on ? "EXIT" : "FULL SCREEN"; GB.g.arm(on);
+      on ? stage.append($("gb_vw"), $("gb_pick")) : ($("gb_bar").after($("gb_vw")), wide && document.querySelector(".gb-side").prepend($("gb_pick"))); lay(!on && wide && S.gbPan !== false, false);
+      const r = document.documentElement; if (on && r.requestFullscreen) r.requestFullscreen().catch(() => null); else if (!on && document.fullscreenElement) document.exitFullscreen().catch(() => null);
+    };
+    $("gb_full").onclick = () => big(!full()); GB.big = () => $("gb_gl") && full() && big(false);
+    if (!GB.keys) { GB.keys = true; let was = false; document.addEventListener("keydown", e => { if (e.key === "Escape" && GB.big) GB.big(); }); document.addEventListener("fullscreenchange", () => { const now = !!document.fullscreenElement; if (was && !now && GB.big) GB.big(); was = now; }); }
     document.querySelectorAll("[data-gbv]").forEach(b => b.onclick = () => { const w = gbWant(GBV.find(v => v[0] === b.dataset.gbv)); GBL.forEach(([k]) => { if (gbOn(k) !== w[k]) put(k, w[k]); }); gbPick(null); done(); });
     $("gb_rg").onchange = e => { S.gbRg = e.target.value; done(); const r = GBR[S.gbRg]; if (r.length > 1) GB.g.go((r[1] + r[2]) / 2, (r[3] + r[4]) / 2, Math.min(3.4, 1 + Math.max((r[2] - r[1]) / 42, (r[4] - r[3]) / 62))); }; $("gb_hr").onchange = e => { S.gbHr = e.target.value; done(); };
     $("gb_rs").onclick = () => { S.gbLay = {}; S.gbOff = []; S.gbRg = S.gbHr = S.gbCat = "all"; S.gbView = false; GBL.forEach(([k]) => put(k, GBM[k].on)); S.gbLay = {}; $("gb_rg").value = $("gb_hr").value = "all"; $("gb_iv").setAttribute("aria-pressed", false); document.querySelectorAll("[data-gbc]").forEach(b => b.setAttribute("aria-pressed", b.dataset.gbc === "all")); done(); };
