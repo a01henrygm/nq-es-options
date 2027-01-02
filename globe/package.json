@@ -1,0 +1,8 @@
+{
+  "name": "qdata-globe",
+  "private": true,
+  "type": "module",
+  "scripts": { "build": "esbuild qglobe.js --bundle --minify --format=iife --global-name=QGlobe --loader:.json=json --legal-comments=none --outfile=../frontend/vendor/qglobe.js" },
+  "dependencies": { "d3-geo": "3.1.1", "three": "0.188.0", "topojson-client": "3.1.0", "world-atlas": "2.0.2" },
+  "devDependencies": { "esbuild": "0.28.2" }
+}

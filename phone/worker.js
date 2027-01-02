@@ -132,6 +132,23 @@ async function widen(u) {
     if (got.length) { await lock(() => { const a = py.toPy(got); try { eng.set_wide(u, a); } finally { a.destroy(); } }); say("data", {}); }
   } catch (e) { /* the usual chain stays on screen */ } finally { widening = false; say("idle"); }
 }
+// The Globe tab: news, ships, aircraft and quakes from public sites. Sites that do not answer web apps come through the same relay as Yahoo. No keys are sent.
+let globing = false;
+async function globe() {
+  if (globing) return; globing = true;
+  try {
+    const todo = JSON.parse(await lock(() => eng.globe_due())), go = async () => {
+      for (let j; (j = todo.shift());) {
+        const [name, url, direct] = j; let body = null, why = "The site could not be reached";
+        for (const u of direct ? [url, "https://proxy.cors.dev/" + url] : ["https://proxy.cors.dev/" + url]) try {
+          const r = await fetch(u, { signal: AbortSignal.timeout(25000) }); if (r.ok) { body = new Uint8Array(await r.arrayBuffer()); break; } why = "The site answered with error " + r.status;
+        } catch (e) { /* the relay, or the next time */ }
+        await lock(() => body ? eng.globe_give(name, body) : eng.globe_fail(name, why));
+      }
+    };
+    await Promise.all([go(), go(), go(), go()]);
+  } catch (e) { /* next time */ } finally { globing = false; }
+}
 async function request({ id, method, url, body }) {
   try {
     await ready;
@@ -139,6 +156,7 @@ async function request({ id, method, url, body }) {
     const [status, type, text] = await lock(async () => { const t = await eng.request(method, url, body || ""); const v = t.toJs(); t.destroy(); return v; });
     say("reply", { id, status, ctype: type, text });
     if (method === "GET" && /^\/api\/analytics\/(surface|iv)\?/.test(url)) widen(new URLSearchParams(url.split("?")[1]).get("underlying"));
+    if (url.startsWith("/api/globe")) globe();
     if (method !== "GET") { await live(); await lock(save); }
   } catch (e) { say("reply", { id, status: 500, ctype: "application/json", text: JSON.stringify({ detail: String(e.message || e).slice(-300) }) }); }
 }

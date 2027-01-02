@@ -9,11 +9,11 @@
     const url = typeof input === "string" ? input : input.url;
     if (!url.startsWith("/api/")) return real(input, o);
     if (url.startsWith("/api/desktop/")) return new Response("{}", { status: 404 });
-    const method = o.method || "GET", hit = method === "GET" && seen.get(url);
+    const method = o.method || "GET", fresh = url.startsWith("/api/globe"), hit = method === "GET" && !fresh && seen.get(url);
     if (method !== "GET") seen.clear();
     // the data changes every 2 minutes, so an answer is reused until new data arrives or something is saved (saves battery, tabs open at once)
     const p = hit && Date.now() - hit.at < 110000 ? hit.p : new Promise(ok => { const id = ++n; wait.set(id, ok); w.postMessage({ type: "request", id, method, url, body: typeof o.body === "string" ? o.body : "" }); });
-    if (method === "GET" && p !== (hit && hit.p)) seen.set(url, { p, at: Date.now() });
+    if (method === "GET" && !fresh && p !== (hit && hit.p)) seen.set(url, { p, at: Date.now() });
     const m = await p;
     if (method !== "GET") seen.clear(); else if (m.status !== 200) seen.delete(url);
     return new Response(m.text, { status: m.status, headers: { "content-type": m.ctype } });

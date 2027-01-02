@@ -33,6 +33,16 @@ Symbols differ by source: Cboe uses `_NDX` and `_SPX`; Massive uses `QQQ` and `S
 index options). Set them with `CBOE_UNDERLYINGS` and `MASSIVE_UNDERLYINGS` in `.env`. Futures prices and the basis you type
 on the Levels tab are shared by both sources.
 
+## New in 1.58.0
+
+- **Globe** (Maps, code GLOB). A 3D globe with news pinned where the headline says it is happening, oil and gas tankers, cargo ships, military aircraft, earthquakes, oil terminals, oil and gold
+  prices, and how many tankers pass each strait. Tap anything for its details; tap a story to fly there. LIVE shows the last reported positions, REPLAY 24H runs the last day in 40 seconds.
+- Ships around Hormuz come from hormuz.data-tracking.net every 30 minutes, and from hormuz.now every minute when its answer can be read. The Red Sea is every 30 minutes, the Baltic every minute, ten more
+  areas (Singapore, Gibraltar, the Channel, Denmark, Bosporus, Suez, Houston, New York, Los Angeles, Panama) every 3 minutes where Open Waters has a receiver.
+- Nothing is estimated: ships and planes only glide between two positions that were received, and every feed shows the time it last answered, or why it did not.
+- All feeds are free and need no key. They download only while the tab is open; with it closed, the computer app asks for ships every 30 minutes so a replay has something to show.
+- The 3D part is `globe/qglobe.js`, built into `frontend/vendor/qglobe.js`.
+
 ## New in 1.57.0
 
 - **Vol surface: put side and call side.** A new part above the surface sets the put below price beside the call the same distance above it, per expiry, and says which side has more

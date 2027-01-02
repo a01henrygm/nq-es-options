@@ -1022,6 +1022,9 @@ def create_app(primary_settings: Settings, primary_db: Database, primary_collect
     register_extras(app, SimpleNamespace(db=db, primary_db=primary_db, extras=extras, snapshot=snapshot, futures_converter=futures_converter,
                                          now_fn=now_fn, underlying_ok=underlying_ok, settings=settings))
 
+    from .globe import register as register_globe
+    register_globe(app)
+
     @app.middleware("http")
     async def never_serve_stale_pages(request, call_next):
         """The page files (not the data) are re-checked on every load, so an updated app.js is used straight after you replace the folder."""

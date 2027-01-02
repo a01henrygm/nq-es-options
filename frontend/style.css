@@ -468,6 +468,33 @@ details.adv>summary{font-family:var(--mono);font-size:.86em;color:var(--amber);t
 .md-lv b{font-size:1.5em}.md-lv u{display:flex;gap:2px;height:10px;margin-top:8px}.md-lv p strong{color:var(--ink);font-weight:600;margin-right:14px}
 @media (max-width:700px){.md-top,.md-lv{grid-template-columns:1fr}}
 
+/* Globe (1.58.0) */
+.gb{display:grid;grid-template-columns:minmax(0,1fr) 360px;border:1px solid var(--line2);background:#000;margin-top:10px}
+.gb-main{min-width:0;display:flex;flex-direction:column}.gb-side{border-left:1px solid var(--line2);min-width:0;display:flex;flex-direction:column}
+.gb-bar{display:flex;flex-wrap:wrap;gap:6px;padding:10px 12px;align-items:center}
+.gb-bar button{display:flex;align-items:center;gap:8px;min-height:34px;font-family:var(--mono);font-size:.86em}
+.gb-bar button i{width:9px;height:9px;display:block;background:var(--c)}.gb-bar button[aria-pressed=false]{opacity:.45}
+.gb-px{display:flex;flex-wrap:wrap;gap:6px 20px;padding:9px 12px;border-bottom:1px solid var(--line);font-family:var(--mono);font-size:.88em;color:var(--dim)}
+.gb-px b{color:#fff}.gb-px .up{color:var(--ok)}.gb-px .dn{color:var(--bad)}
+.gb-stage{position:relative;height:max(460px,calc(100vh - 452px));overflow:hidden;background:#000}
+.gb-stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}#gb_gl{cursor:grab}#gb_gl:active{cursor:grabbing}#gb_ov{pointer-events:none}
+.gb-mode{position:absolute;right:12px;top:10px;display:flex;align-items:center;gap:6px;font-family:var(--mono);font-size:.88em;background:rgba(0,0,0,.7)}
+.gb-mode button{min-height:34px;border:1px solid var(--amber);border-radius:0;background:#000;color:#FFC46B;font-weight:600}.gb-mode button[aria-pressed=true]{background:var(--amber);color:#000}
+.gb-mode button:disabled{opacity:.45}.gb-mode span{padding:0 8px 0 4px;min-width:10em}
+.gb-go{position:absolute;left:12px;bottom:12px;display:flex;flex-wrap:wrap;gap:6px}.gb-go button{min-height:32px;background:#000;color:#FFC46B;border:1px solid #6B4A1C;border-radius:0;font-family:var(--mono);font-size:.86em}
+.gb-hint{position:absolute;left:12px;top:10px;margin:0;color:var(--dim);font-size:.86em;pointer-events:none}
+.gb-msg{position:absolute;left:0;right:0;top:44%;text-align:center;color:var(--dim);pointer-events:none}
+.gb h3{margin:0 0 8px;font-size:.92em;color:var(--amber);text-transform:uppercase}
+.gb-sec{padding:12px 14px;border-bottom:1px solid var(--line2)}.gb-sec p{margin:6px 0 0}
+.gb-pick{min-height:10.5em}.gb-pick>b{font-size:1.15em;display:block;line-height:1.35}.gb-pick dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 14px;margin:8px 0 0;font-family:var(--mono);font-size:.88em}
+.gb-pick dl div{min-width:0;overflow-wrap:anywhere;color:var(--dim)}.gb-pick dt,.gb-pick dd{display:inline;margin:0}.gb-pick dd{color:#fff}
+.gb-wire{flex:1 1 0;min-height:260px;overflow:auto;padding:0 14px}.gb-wire .gbn{display:block;width:100%;text-align:left;background:none;border:0;border-top:1px solid #232323;border-radius:0;padding:9px 0;color:var(--ink);font:500 .96em/1.4 var(--sans);white-space:normal}
+.gb-wire .gbn:hover{background:#0C0904}.gb-wire .gbn small{display:flex;gap:8px;align-items:center;font:500 .84em var(--mono);color:var(--dim);margin-bottom:3px}.gb-wire .gbn small b{color:var(--c)}.gb-wire .gbn small i{margin-left:auto;font-style:normal;white-space:nowrap}
+.gb-src{display:grid;grid-template-columns:1fr auto;gap:3px 12px;font-family:var(--mono);font-size:.84em;color:var(--dim)}.gb-src b{color:#fff;font-weight:500;text-align:right}.gb-src b.bad{color:var(--bad)}
+.gb table button{background:none;border:0;padding:4px 0;color:#FFC46B;text-decoration:underline;text-underline-offset:3px;font:inherit}
+@media (max-width:1100px){.gb{grid-template-columns:1fr}.gb-side{border-left:0;border-top:1px solid var(--line2)}.gb-wire{flex:none;max-height:420px}}
+@media (max-width:860px){.gb-stage{height:min(112vw,60vh)}.gb-bar,.gb-go,.gb-px{flex-wrap:nowrap!important;overflow-x:auto;scrollbar-width:none}.gb-px>span{white-space:nowrap}.gb-bar button,.gb-go button{white-space:nowrap;flex:none!important}.gb-bar button{min-height:44px}.gb-mode{left:0;right:0;top:auto;bottom:0;justify-content:center}.gb-mode button{min-height:44px}.gb-go{position:static;padding:8px 12px 0}.gb-go button{min-height:40px;flex:1 1 auto}.gb-pick{min-height:0}}
+
 /* Day sheet */
 .dy{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:14px;align-items:start}
 .dy>.msg,.dy-warn,.dy .wide,.dy>details{grid-column:1/-1}

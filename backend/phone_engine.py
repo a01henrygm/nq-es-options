@@ -33,6 +33,8 @@ class PhoneEngine:
                 c.execute("DELETE FROM prices WHERE symbol='NQ'")
             self.db.set_meta("nq_source", "traded")
         self.app = create_app(self.s, self.db, self.col, self.clock, source_notes=[{"name": "alpaca", "label": LABEL, "enabled": True, "reason": ""}])
+        from .globe import Globe
+        self.app.state.globe = self.globe = Globe(lambda: self.clock().timestamp(), phone=True)
 
     def _setup(self):
         """Everything after settings and database; the computer app's Alpaca feed (alpaca_feed.py) starts here too."""
@@ -258,6 +260,16 @@ class PhoneEngine:
         cons = self.provider.wide([json.loads(x) for x in texts], snap.spot)
         if cons:
             self.col.wide[u] = (self.clock(), cons)
+
+    # ---- the Globe tab: the worker downloads what is due and hands each answer back ----
+    def globe_due(self) -> str:
+        return json.dumps(self.globe.due())
+
+    def globe_give(self, name: str, body) -> bool:
+        return self.globe.give(name, bytes(body.to_py() if hasattr(body, "to_py") else body))
+
+    def globe_fail(self, name: str, why: str) -> None:
+        self.globe.fail(name, why)
 
     # ---- the page's requests ----
     async def request(self, method: str, url: str, body: str = "") -> tuple:

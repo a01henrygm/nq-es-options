@@ -12,3 +12,4 @@ dist/
 *.spec
 data/.session_secret
 tv_alerts.json
+globe/node_modules/
