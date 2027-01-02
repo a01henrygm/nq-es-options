@@ -33,6 +33,18 @@ Symbols differ by source: Cboe uses `_NDX` and `_SPX`; Massive uses `QQQ` and `S
 index options). Set them with `CBOE_UNDERLYINGS` and `MASSIVE_UNDERLYINGS` in `.env`. Futures prices and the basis you type
 on the Levels tab are shared by both sources.
 
+## New in 1.59.0
+
+- **Globe, 48 layers in seven groups**: energy (pipelines, refineries, terminals, LNG, offshore, strategic reserves, nuclear and power plants), trade (ports, port activity, canals, lanes, freight routes, land corridors),
+  military (bases, US carriers, attacks on ships, missile and drone reports, exercises, borders, conflict zones, US airspace limits), markets (exchanges, central banks, financial centers, commodity hubs, gold, critical
+  minerals), environment (wildfires, storms, floods, volcanoes, tsunami messages, extreme weather, earthquakes) and ten straits and canals. Each layer has its own icon, color and switch.
+- State and province borders, their names and 7,300 cities appear as you zoom in. Markers that would overlap become one with a number.
+- Filters by region, time and subject work on the globe and the event feed together. Aircraft have trails like ships do.
+- Everything is marked LIVE, DELAYED, REPORTED, COMPUTED, REFERENCE or HISTORY, with its source and time. Nothing is simulated.
+- Pipelines, LNG terminals, nuclear plants (Global Energy Monitor) and ports (IMF PortWatch) are made into one small file by GitHub with each site build (`phone/globe_job.py`); both apps download it.
+- Fixed places are in `frontend/vendor/globe-ref.json` and `globe-detail.json`, built by `globe/build_ref.py` from `globe/data/reference.psv` and open data.
+- Not covered by any free source: airspace limits outside the US, exact warship positions, and ships where no free receiver listens.
+
 ## New in 1.58.0
 
 - **Globe** (Maps, code GLOB). A 3D globe with news pinned where the headline says it is happening, oil and gas tankers, cargo ships, military aircraft, earthquakes, oil terminals, oil and gold

@@ -1,0 +1,588 @@
+# layer|name|latitude|longitude|country (ISO 2, "-" at sea)|detail. Written by hand from public records; build_ref.py checks that each point lies in (or within reach of) its country.
+refinery|Jamnagar|22.35|69.86|IN|Reliance. About 1.24 million barrels a day, the largest refining site in the world
+refinery|Paraguana (Amuay and Cardon)|11.74|-70.20|VE|PDVSA. Rated about 950,000 barrels a day, runs far below that
+refinery|Ulsan SK|35.49|129.35|KR|SK Energy. About 840,000 barrels a day
+refinery|Ruwais|24.11|52.73|AE|ADNOC. About 830,000 barrels a day
+refinery|Yeosu GS Caltex|34.84|127.69|KR|About 800,000 barrels a day
+refinery|Onsan S-Oil|35.43|129.35|KR|About 670,000 barrels a day
+refinery|Dangote|6.43|4.00|NG|About 650,000 barrels a day
+refinery|Port Arthur Motiva|29.89|-93.96|US|Saudi Aramco. About 630,000 barrels a day, the largest in the US
+refinery|Galveston Bay|29.37|-94.93|US|Marathon, Texas City. About 630,000 barrels a day
+refinery|Al-Zour|28.72|48.38|KW|About 615,000 barrels a day
+refinery|Garyville|30.06|-90.60|US|Marathon. About 600,000 barrels a day
+refinery|Beaumont|30.07|-94.07|US|ExxonMobil. About 610,000 barrels a day
+refinery|Baytown|29.74|-95.01|US|ExxonMobil. About 560,000 barrels a day
+refinery|Ras Tanura refinery|26.70|50.10|SA|Saudi Aramco. About 550,000 barrels a day
+refinery|Baton Rouge|30.49|-91.17|US|ExxonMobil. About 520,000 barrels a day
+refinery|Jurong Island ExxonMobil|1.27|103.69|SG|About 590,000 barrels a day
+refinery|Daesan|36.99|126.42|KR|HD Hyundai Oilbank. About 520,000 barrels a day
+refinery|Mailiao|23.79|120.19|TW|Formosa Petrochemical. About 540,000 barrels a day
+refinery|Zhenhai|29.97|121.60|CN|Sinopec, Ningbo. Among the largest in China
+refinery|Zhoushan (Rongsheng ZPC)|30.20|122.10|CN|About 800,000 barrels a day
+refinery|Dalian West Pacific|38.97|121.87|CN|Dalian
+refinery|Hengli|39.25|121.35|CN|Changxing Island, Dalian. About 400,000 barrels a day
+refinery|Maoming|21.68|110.90|CN|Sinopec
+refinery|Huizhou|22.74|114.60|CN|CNOOC
+refinery|Yanbu (Yasref and Samref)|23.97|38.25|SA|Two refineries of about 400,000 barrels a day each
+refinery|Jubail Satorp|27.06|49.53|SA|About 460,000 barrels a day
+refinery|Jazan|16.97|42.60|SA|About 400,000 barrels a day
+refinery|Abadan|30.34|48.28|IR|About 500,000 barrels a day
+refinery|Isfahan|32.79|51.51|IR|About 370,000 barrels a day
+refinery|Bandar Abbas Persian Gulf Star|27.17|56.06|IR|Condensate. About 360,000 to 420,000 barrels a day
+refinery|Baiji|35.01|43.48|IQ|Partly rebuilt
+refinery|Mina Abdullah|29.01|48.15|KW|About 450,000 barrels a day
+refinery|Mina Al-Ahmadi refinery|29.05|48.13|KW|About 346,000 barrels a day
+refinery|Duqm|19.65|57.70|OM|About 230,000 barrels a day
+refinery|Sitra Bapco|26.15|50.61|BH|About 400,000 barrels a day after its expansion
+refinery|Pernis|51.88|4.39|NL|Shell, Rotterdam. About 404,000 barrels a day, the largest in Europe
+refinery|BP Rotterdam|51.95|4.10|NL|About 400,000 barrels a day
+refinery|Antwerp ExxonMobil|51.27|4.33|BE|About 300,000 barrels a day
+refinery|Gonfreville|49.48|0.24|FR|TotalEnergies, Normandy. About 250,000 barrels a day
+refinery|Leuna|51.32|12.00|DE|About 230,000 barrels a day
+refinery|Schwedt|53.09|14.23|DE|About 230,000 barrels a day
+refinery|Karlsruhe MiRO|49.05|8.33|DE|About 300,000 barrels a day, the largest in Germany
+refinery|Plock|52.59|19.67|PL|Orlen. About 330,000 barrels a day
+refinery|Fawley|50.84|-1.34|GB|ExxonMobil. About 270,000 barrels a day, the largest in the UK
+refinery|Sarroch|39.08|9.02|IT|Saras, Sardinia. About 300,000 barrels a day
+refinery|Priolo|37.19|15.20|IT|ISAB, Sicily. About 320,000 barrels a day
+refinery|Cartagena|37.57|-0.93|ES|Repsol. About 220,000 barrels a day
+refinery|Izmit Tupras|40.75|29.76|TR|About 225,000 barrels a day
+refinery|Aliaga Star|38.80|26.93|TR|SOCAR. About 210,000 barrels a day
+refinery|Omsk|55.07|73.22|RU|Gazprom Neft. About 440,000 barrels a day, the largest in Russia
+refinery|Kirishi|59.48|32.07|RU|Surgutneftegas. About 400,000 barrels a day
+refinery|Ryazan|54.56|39.80|RU|Rosneft. About 340,000 barrels a day
+refinery|Nizhny Novgorod Norsi|56.10|44.13|RU|Lukoil, Kstovo. About 340,000 barrels a day
+refinery|Volgograd|48.48|44.61|RU|Lukoil. About 300,000 barrels a day
+refinery|Tuapse|44.11|39.10|RU|Rosneft, Black Sea. About 240,000 barrels a day
+refinery|Moscow|55.65|37.80|RU|Gazprom Neft. About 250,000 barrels a day
+refinery|Skikda|36.88|6.96|DZ|About 355,000 barrels a day
+refinery|Mostorod|30.15|31.30|EG|Cairo area
+refinery|Cilacap|-7.71|109.01|ID|Pertamina. About 348,000 barrels a day
+refinery|Pengerang|1.37|104.15|MY|About 300,000 barrels a day
+refinery|Nghi Son|19.36|105.77|VN|About 200,000 barrels a day
+refinery|Vadinar Nayara|22.31|69.72|IN|About 405,000 barrels a day
+refinery|Kochi|9.97|76.38|IN|BPCL. About 310,000 barrels a day
+refinery|Mangalore MRPL|12.99|74.84|IN|About 300,000 barrels a day
+refinery|Paradip|20.25|86.60|IN|IndianOil. About 300,000 barrels a day
+refinery|Kawasaki|35.52|139.74|JP|ENEOS
+refinery|Negishi|35.41|139.64|JP|ENEOS, Yokohama
+refinery|Replan Paulinia|-22.73|-47.13|BR|Petrobras. About 430,000 barrels a day
+refinery|Salina Cruz|16.20|-95.18|MX|Pemex. About 330,000 barrels a day
+refinery|Dos Bocas|18.42|-93.20|MX|Pemex, Olmeca. About 340,000 barrels a day
+refinery|Barrancabermeja|7.07|-73.87|CO|Ecopetrol. About 250,000 barrels a day
+refinery|Irving Saint John|45.28|-66.01|CA|About 320,000 barrels a day, the largest in Canada
+refinery|Whiting|41.67|-87.48|US|BP. About 435,000 barrels a day, the largest in the Midwest
+refinery|El Segundo|33.91|-118.41|US|Chevron. About 290,000 barrels a day
+refinery|Pascagoula|30.34|-88.49|US|Chevron. About 370,000 barrels a day
+refinery|Corpus Christi|27.81|-97.43|US|Several refineries, over 800,000 barrels a day together
+refinery|Lake Charles Citgo|30.18|-93.32|US|About 455,000 barrels a day
+refinery|Wood River|38.84|-90.07|US|About 345,000 barrels a day
+spr|Bryan Mound|28.92|-95.38|US|US Strategic Petroleum Reserve. Salt caverns, about 247 million barrels of room
+spr|Big Hill|29.75|-94.24|US|US Strategic Petroleum Reserve. Salt caverns, about 170 million barrels of room
+spr|West Hackberry|30.00|-93.40|US|US Strategic Petroleum Reserve. Salt caverns, about 220 million barrels of room
+spr|Bayou Choctaw|30.31|-91.31|US|US Strategic Petroleum Reserve. Salt caverns, about 76 million barrels of room
+spr|Cushing storage hub|35.95|-96.75|US|Commercial tanks, the delivery point of WTI futures
+spr|Tomakomai East|42.60|141.85|JP|Japan's national oil reserve, Hokkaido
+spr|Shibushi|31.43|131.05|JP|Japan's national oil reserve, Kagoshima
+spr|Kamigoto|32.96|129.06|JP|Japan's national oil reserve, floating storage
+spr|Shirashima|33.99|130.72|JP|Japan's national oil reserve, floating storage
+spr|Visakhapatnam|17.68|83.28|IN|Indian strategic reserve, rock caverns, 1.33 million tonnes
+spr|Mangalore reserve|12.95|74.85|IN|Indian strategic reserve, rock caverns, 1.5 million tonnes
+spr|Padur|13.23|74.78|IN|Indian strategic reserve, rock caverns, 2.5 million tonnes
+spr|Zhoushan|30.10|122.00|CN|Chinese state reserve base
+spr|Zhenhai reserve|29.95|121.65|CN|Chinese state reserve base
+spr|Dalian|38.95|121.90|CN|Chinese state reserve base
+spr|Huangdao|35.95|120.20|CN|Chinese state reserve base, Qingdao
+spr|Dushanzi|44.33|84.87|CN|Chinese state reserve base, Xinjiang
+spr|Yeosu|34.80|127.75|KR|Korea National Oil Corporation storage base
+spr|Ulsan|35.43|129.33|KR|Korea National Oil Corporation storage base
+spr|Geoje|34.83|128.70|KR|Korea National Oil Corporation storage base
+platform|Mars|28.17|-89.22|-|Shell. US Gulf
+platform|Thunder Horse|28.19|-88.50|-|BP. US Gulf
+platform|Perdido|26.13|-94.90|-|Shell. US Gulf, one of the deepest floating platforms
+platform|Atlantis|27.20|-90.03|-|BP. US Gulf
+platform|Mad Dog|27.19|-90.27|-|BP. US Gulf
+platform|Appomattox|28.57|-87.93|-|Shell. US Gulf
+platform|Cantarell|19.40|-92.05|-|Pemex. Bay of Campeche
+platform|Ku-Maloob-Zaap|19.55|-92.20|-|Pemex. Bay of Campeche
+platform|Hibernia|46.75|-48.78|-|Newfoundland, Canada
+platform|Hebron|46.54|-48.50|-|Newfoundland, Canada
+platform|Buzios|-24.70|-42.50|-|Petrobras. Santos Basin pre-salt
+platform|Tupi|-25.35|-42.85|-|Petrobras. Santos Basin pre-salt
+platform|Stabroek Block (Liza)|8.07|-56.95|-|ExxonMobil. Guyana
+platform|Johan Sverdrup|58.85|2.55|-|Equinor. Norway's largest oil field
+platform|Statfjord|61.25|1.85|-|Equinor. North Sea
+platform|Troll A|60.65|3.73|-|Equinor. North Sea gas
+platform|Ekofisk|56.55|3.21|-|ConocoPhillips. North Sea
+platform|Gullfaks|61.18|2.19|-|Equinor. North Sea
+platform|Forties|57.73|0.97|-|UK North Sea
+platform|Clair Ridge|60.74|-2.49|-|BP. West of Shetland
+platform|Goliat|71.30|22.27|-|Barents Sea
+platform|Johan Castberg|72.49|20.34|-|Equinor. Barents Sea
+platform|Prirazlomnaya|69.25|57.34|-|Gazprom Neft. Pechora Sea
+platform|Sakhalin-2 (Piltun-Astokhskoye)|52.72|143.57|-|Sea of Okhotsk
+platform|Kashagan|46.10|51.60|-|Caspian Sea, Kazakhstan
+platform|Azeri-Chirag-Gunashli|40.05|51.35|-|BP. Caspian Sea, Azerbaijan
+platform|Shah Deniz|39.90|50.40|-|BP. Caspian Sea gas, Azerbaijan
+platform|Leviathan|32.60|34.15|-|Chevron. Platform off Dor, Israel
+platform|Tamar|31.55|34.20|-|Chevron. Platform off Ashkelon, Israel
+platform|Zohr|32.60|32.30|-|Eni. Egypt gas
+platform|Safaniya|28.05|48.85|-|Saudi Aramco. The largest offshore oil field in the world
+platform|Manifa|27.70|49.05|-|Saudi Aramco
+platform|Upper Zakum|24.85|53.67|-|ADNOC. Abu Dhabi
+platform|South Pars / North Field|26.60|52.05|-|Iran and Qatar share it. The largest gas field in the world
+platform|Mumbai High|19.45|71.35|-|ONGC. India
+platform|KG-D6|16.55|82.55|-|Reliance. Bay of Bengal gas
+platform|Bohai (Penglai 19-3)|38.37|120.08|-|CNOOC. Bohai Sea
+platform|Liwan 3-1|19.90|115.43|-|CNOOC. South China Sea gas
+platform|Deep Sea No. 1 (Lingshui 17-2)|17.55|111.05|-|CNOOC. South China Sea gas
+platform|Kikeh|5.96|114.35|-|Malaysia, Sabah
+platform|Bach Ho|9.77|107.98|-|Vietnam
+platform|Prelude FLNG|-13.79|123.32|-|Shell. Australia, floating LNG
+platform|Ichthys|-13.90|123.30|-|Inpex. Australia gas
+platform|North Rankin|-19.58|116.14|-|Woodside. Australia gas
+platform|Bonga|4.55|4.62|-|Shell. Nigeria
+platform|Agbami|3.46|5.56|-|Chevron. Nigeria
+platform|Girassol|-7.65|11.70|-|TotalEnergies. Angola
+platform|Jubilee|4.53|-2.91|-|Tullow. Ghana
+platform|Coral Sul FLNG|-11.20|41.10|-|Eni. Mozambique
+platform|Sangomar|13.20|-17.55|-|Woodside. Senegal
+port|Shanghai|31.00|122.05|CN|The busiest container port in the world
+port|Singapore|1.26|103.76|SG|The busiest transshipment port in the world
+port|Ningbo-Zhoushan|29.93|121.90|CN|The most cargo by weight of any port
+port|Shenzhen|22.55|114.15|CN|Yantian, Shekou and Chiwan
+port|Qingdao|36.02|120.22|CN|Container and ore
+port|Guangzhou Nansha|22.65|113.68|CN|Container
+port|Busan|35.08|128.83|KR|Container transshipment
+port|Tianjin|38.98|117.78|CN|Container and bulk
+port|Jebel Ali|25.01|55.05|AE|The biggest port in the Middle East
+port|Port Klang|2.98|101.33|MY|Container
+port|Rotterdam|51.95|4.05|NL|The biggest port in Europe
+port|Antwerp|51.30|4.30|BE|Container and chemicals
+port|Hamburg|53.53|9.94|DE|Container
+port|Tanjung Pelepas|1.36|103.55|MY|Container transshipment
+port|Xiamen|24.47|118.03|CN|Container
+port|Kaohsiung|22.58|120.30|TW|Container
+port|Los Angeles|33.73|-118.26|US|The busiest container port in the US
+port|Long Beach|33.75|-118.20|US|Container
+port|New York and New Jersey|40.68|-74.15|US|Container
+port|Savannah|32.12|-81.14|US|Container
+port|Houston|29.68|-95.00|US|Container, oil and chemicals
+port|Norfolk|36.92|-76.33|US|Container and coal
+port|South Louisiana|30.05|-90.50|US|Grain and bulk
+port|Tanger Med|35.89|-5.50|MA|Container transshipment
+port|Algeciras|36.13|-5.43|ES|Container transshipment
+port|Valencia|39.44|-0.32|ES|Container
+port|Piraeus|37.94|23.62|GR|Container
+port|Colombo|6.95|79.84|LK|Container transshipment
+port|Nhava Sheva|18.95|72.95|IN|Container
+port|Mundra|22.74|69.70|IN|Container and coal
+port|Laem Chabang|13.08|100.88|TH|Container
+port|Cai Mep|10.54|107.03|VN|Container
+port|Tanjung Priok|-6.10|106.88|ID|Container
+port|Manila|14.60|120.95|PH|Container
+port|Tokyo|35.61|139.79|JP|Container
+port|Yokohama|35.40|139.68|JP|Container and cars
+port|Port Said East|31.23|32.35|EG|Container transshipment
+port|Jeddah|21.46|39.16|SA|Container
+port|King Abdullah Port|22.52|39.09|SA|Container transshipment
+port|Salalah|16.95|54.00|OM|Container transshipment
+port|Khalifa Port|24.81|54.66|AE|Container
+port|Bandar Abbas|27.13|56.05|IR|Shahid Rajaee, Iran's main container port
+port|Durban|-29.88|31.03|ZA|Container
+port|Richards Bay|-28.80|32.04|ZA|Coal
+port|Santos|-23.97|-46.30|BR|Container, soy and sugar
+port|Paranagua|-25.50|-48.52|BR|Soy and corn
+port|Ponta da Madeira|-2.57|-44.37|BR|Vale iron ore
+port|Port Hedland|-20.31|118.58|AU|Iron ore, the largest bulk export port in the world
+port|Newcastle|-32.91|151.77|AU|Coal
+port|Hay Point|-21.28|149.30|AU|Coal
+port|Melbourne|-37.83|144.92|AU|Container
+port|Vancouver|49.29|-123.10|CA|Container, grain and coal
+port|Felixstowe|51.95|1.31|GB|Container
+port|Le Havre|49.48|0.15|FR|Container
+port|Novorossiysk|44.73|37.80|RU|Oil and grain
+port|Odesa|46.50|30.74|UA|Grain
+port|Constanta|44.13|28.65|RO|Grain and container
+port|Colon|9.36|-79.89|PA|Container transshipment, Panama Canal
+port|Balboa|8.96|-79.57|PA|Container transshipment, Panama Canal
+port|Manzanillo|19.07|-104.30|MX|Container
+port|Callao|-12.05|-77.15|PE|Container
+port|Chancay|-11.59|-77.27|PE|Container
+port|Djibouti Doraleh|11.59|43.09|DJ|Container
+port|Mombasa|-4.05|39.63|KE|Container
+port|Lome|6.14|1.28|TG|Container transshipment
+port|Lekki|6.44|4.00|NG|Container
+base|Naval Station Norfolk|36.95|-76.32|US|US Navy. The largest naval base in the world
+base|Naval Base San Diego|32.68|-117.13|US|US Navy, Pacific Fleet
+base|Naval Base Kitsap|47.73|-122.73|US|US Navy, ballistic missile submarines
+base|Kings Bay|30.80|-81.52|US|US Navy, ballistic missile submarines
+base|Pearl Harbor-Hickam|21.35|-157.95|US|US Navy and Air Force
+base|Fort Bragg|35.14|-79.00|US|US Army, airborne and special operations
+base|Fort Hood|31.14|-97.78|US|US Army, armor
+base|Joint Base Andrews|38.81|-76.87|US|US Air Force
+base|Offutt|41.12|-95.91|US|US Strategic Command
+base|Whiteman|38.73|-93.55|US|US Air Force, B-2 bombers
+base|Minot|48.42|-101.36|US|US Air Force, B-52 bombers and Minuteman missiles
+base|Nellis|36.24|-115.03|US|US Air Force
+base|Cheyenne Mountain / Peterson|38.74|-104.85|US|NORAD and US Northern Command area
+base|Guantanamo Bay|19.91|-75.13|CU|US Navy
+base|Ramstein|49.44|7.60|DE|US Air Force, Europe headquarters
+base|Spangdahlem|49.97|6.69|DE|US Air Force
+base|Grafenwoehr|49.70|11.94|DE|US Army, training
+base|RAF Lakenheath|52.41|0.56|GB|US Air Force fighters
+base|RAF Fairford|51.68|-1.79|GB|US bombers deploy here
+base|Faslane|56.07|-4.82|GB|Royal Navy, nuclear submarines
+base|Portsmouth|50.81|-1.11|GB|Royal Navy, aircraft carriers
+base|Toulon|43.11|5.92|FR|French Navy, Charles de Gaulle
+base|Ile Longue|48.30|-4.52|FR|French Navy, ballistic missile submarines
+base|Aviano|46.03|12.60|IT|US Air Force
+base|Sigonella|37.40|14.92|IT|US Navy and NATO
+base|Naples|40.88|14.29|IT|US Sixth Fleet
+base|Rota|36.64|-6.35|ES|US Navy destroyers
+base|Souda Bay|35.53|24.15|GR|US Navy and Greek Navy
+base|Incirlik|37.00|35.43|TR|US and Turkish air forces
+base|Deveselu|44.08|24.41|RO|Aegis Ashore missile defense
+base|Mihail Kogalniceanu|44.36|28.49|RO|US and NATO
+base|Redzikowo|54.48|17.10|PL|Aegis Ashore missile defense
+base|Rzeszow-Jasionka|50.11|22.02|PL|Hub for aid to Ukraine
+base|Al Udeid|25.12|51.31|QA|US Central Command air operations
+base|NSA Bahrain|26.21|50.61|BH|US Fifth Fleet
+base|Al Dhafra|24.25|54.55|AE|US and UAE air forces
+base|Ali Al Salem|29.35|47.52|KW|US Air Force
+base|Camp Arifjan|28.88|48.16|KW|US Army
+base|Prince Sultan|24.06|47.58|SA|US and Saudi air forces
+base|Muwaffaq Salti|31.83|36.79|JO|US and Jordanian air forces
+base|Camp Lemonnier|11.54|43.15|DJ|US Africa Command
+base|PLA Support Base Djibouti|11.59|43.06|DJ|China's first overseas base
+base|Diego Garcia|-7.31|72.41|IO|US and UK. Bombers and supply ships
+base|RAF Akrotiri|34.59|32.99|CY|Royal Air Force
+base|Nevatim|31.21|35.01|IL|Israeli Air Force, F-35
+base|Ramon|30.78|34.67|IL|Israeli Air Force
+base|Haifa naval base|32.82|34.99|IL|Israeli Navy
+base|Bandar Abbas naval base|27.15|56.21|IR|Iranian Navy and Revolutionary Guard
+base|Isfahan Eighth air base|32.75|51.86|IR|Iranian Air Force
+base|Chabahar|25.44|60.38|IR|Iranian Navy
+base|Yokosuka|35.29|139.67|JP|US Seventh Fleet
+base|Sasebo|33.16|129.71|JP|US Navy amphibious ships
+base|Kadena|26.35|127.77|JP|US Air Force, Okinawa
+base|Misawa|40.70|141.37|JP|US and Japanese air forces
+base|Iwakuni|34.14|132.24|JP|US Marines and carrier aircraft
+base|Camp Humphreys|36.96|127.03|KR|The largest US base overseas
+base|Osan|37.09|127.03|KR|US Air Force
+base|Andersen|13.58|144.93|GU|US Air Force, bombers
+base|Changi naval base|1.32|104.02|SG|US ships dock here
+base|Darwin|-12.42|130.88|AU|US Marines rotate here
+base|HMAS Stirling|-32.24|115.69|AU|Royal Australian Navy, submarines
+base|Pine Gap|-23.80|133.74|AU|US and Australian intelligence
+base|Sanya Yulin|18.22|109.69|CN|Chinese Navy, submarines and carriers
+base|Qingdao naval base|36.07|120.31|CN|Chinese Navy, North Sea Fleet
+base|Zhanjiang|21.20|110.41|CN|Chinese Navy, South Sea Fleet
+base|Ningbo naval base|29.90|121.80|CN|Chinese Navy, East Sea Fleet
+base|Fiery Cross Reef|9.55|112.89|-|Chinese outpost, South China Sea
+base|Mischief Reef|9.90|115.54|-|Chinese outpost, South China Sea
+base|Subi Reef|10.92|114.08|-|Chinese outpost, South China Sea
+base|Ream|10.51|103.61|KH|Cambodian Navy, rebuilt with China
+base|Zuoying|22.70|120.27|TW|Taiwanese Navy
+base|Kaliningrad / Baltiysk|54.65|19.90|RU|Russian Baltic Fleet
+base|Severomorsk|69.07|33.42|RU|Russian Northern Fleet
+base|Gadzhiyevo|69.26|33.33|RU|Russian ballistic missile submarines
+base|Sevastopol|44.62|33.53|RU|Black Sea Fleet. Ukrainian territory held by Russia since 2014
+base|Novorossiysk naval base|44.69|37.81|RU|Russian Black Sea Fleet
+base|Engels-2|51.48|46.21|RU|Russian strategic bombers
+base|Olenya|68.15|33.46|RU|Russian strategic bombers
+base|Vilyuchinsk|52.92|158.42|RU|Russian Pacific ballistic missile submarines
+base|Vladivostok|43.11|131.89|RU|Russian Pacific Fleet
+base|Hmeimim|35.40|35.95|SY|Russian air base, reduced since 2024
+base|Yongbyon|39.80|125.75|KP|North Korean nuclear complex
+base|Sohae|39.66|124.71|KP|North Korean launch site
+base|Sinpo|40.02|128.17|KP|North Korean submarine yard
+base|Karwar INS Kadamba|14.76|74.13|IN|Indian Navy, aircraft carriers
+base|Visakhapatnam naval base|17.70|83.27|IN|Indian Navy, nuclear submarines
+base|Ambala|30.37|76.82|IN|Indian Air Force, Rafale
+base|Karachi naval base|24.80|66.97|PK|Pakistan Navy
+base|Gwadar|25.12|62.33|PK|Port built with China
+base|Pituffik (Thule)|76.53|-68.70|GL|US Space Force
+base|Keflavik|63.98|-22.61|IS|NATO air policing
+exchange|New York Stock Exchange|40.7069|-74.0113|US|NYSE. Opens 9:30 AM ET, closes 4:00 PM ET
+exchange|Nasdaq|40.7566|-73.9863|US|MarketSite, Times Square. Opens 9:30 AM ET, closes 4:00 PM ET
+exchange|CME Group|41.8818|-87.6363|US|Chicago. NQ, ES, WTI and gold futures
+exchange|Cboe|41.8787|-87.6385|US|Chicago. SPX, NDX and VIX options
+exchange|Toronto Stock Exchange|43.6485|-79.3800|CA|TSX
+exchange|B3|-23.5456|-46.6340|BR|Sao Paulo
+exchange|Bolsa Mexicana|19.4290|-99.1630|MX|Mexico City
+exchange|London Stock Exchange|51.5150|-0.0990|GB|Opens 8:00 AM, closes 4:30 PM London
+exchange|ICE Futures Europe|51.5130|-0.0800|GB|Brent futures
+exchange|London Metal Exchange|51.5142|-0.0815|GB|Copper, aluminum, nickel
+exchange|Euronext Paris|48.8915|2.2410|FR|Opens 9:00 AM, closes 5:30 PM Paris
+exchange|Euronext Amsterdam|52.3732|4.8953|NL|Also home of the TTF gas benchmark's market
+exchange|Deutsche Boerse|50.1150|8.6770|DE|Frankfurt. Xetra and Eurex
+exchange|SIX Swiss Exchange|47.3900|8.5160|CH|Zurich
+exchange|Borsa Italiana|45.4650|9.1830|IT|Milan
+exchange|BME Madrid|40.4168|-3.6926|ES|Madrid
+exchange|Nasdaq Stockholm|59.3430|18.1000|SE|Stockholm
+exchange|Oslo Bors|59.9090|10.7460|NO|Oslo
+exchange|Warsaw Stock Exchange|52.2310|21.0230|PL|Warsaw
+exchange|Moscow Exchange|55.7556|37.6070|RU|Moscow
+exchange|Borsa Istanbul|41.1060|29.0540|TR|Istanbul
+exchange|Tokyo Stock Exchange|35.6833|139.7783|JP|Opens 9:00 AM, closes 3:30 PM Tokyo
+exchange|Osaka Exchange|34.6906|135.5063|JP|Nikkei futures
+exchange|Shanghai Stock Exchange|31.2350|121.5130|CN|Opens 9:30 AM, closes 3:00 PM Shanghai
+exchange|Shenzhen Stock Exchange|22.5430|114.0560|CN|Shenzhen
+exchange|Shanghai Futures Exchange|31.2290|121.5290|CN|Copper, gold and, through INE, crude oil
+exchange|Dalian Commodity Exchange|38.8830|121.5910|CN|Iron ore and soybeans
+exchange|Hong Kong Exchange|22.2840|114.1580|HK|HKEX. Opens 9:30 AM, closes 4:00 PM Hong Kong
+exchange|Taiwan Stock Exchange|25.0330|121.5650|TW|Taipei
+exchange|Korea Exchange|35.1460|129.0660|KR|Busan headquarters
+exchange|NSE India|19.0600|72.8600|IN|Mumbai
+exchange|BSE India|18.9300|72.8330|IN|Mumbai
+exchange|Singapore Exchange|1.2790|103.8500|SG|SGX
+exchange|Bursa Malaysia|3.1480|101.6900|MY|Palm oil futures
+exchange|Stock Exchange of Thailand|13.7650|100.5690|TH|Bangkok
+exchange|Indonesia Stock Exchange|-6.2240|106.8090|ID|Jakarta
+exchange|ASX|-33.8640|151.2080|AU|Sydney
+exchange|NZX|-41.2860|174.7770|NZ|Wellington
+exchange|Saudi Exchange (Tadawul)|24.7650|46.6400|SA|Riyadh. Trades Sunday to Thursday
+exchange|Abu Dhabi Securities Exchange|24.5010|54.3890|AE|ADX
+exchange|Dubai Financial Market|25.2240|55.2850|AE|DFM
+exchange|Qatar Stock Exchange|25.3200|51.5280|QA|Doha
+exchange|Tel Aviv Stock Exchange|32.0640|34.7730|IL|TASE
+exchange|Egyptian Exchange|30.0500|31.2400|EG|Cairo
+exchange|Johannesburg Stock Exchange|-26.1030|28.0570|ZA|JSE
+exchange|Nigerian Exchange|6.4510|3.3920|NG|Lagos
+cbank|Federal Reserve|38.8928|-77.0459|US|US dollar. Rate set by the FOMC
+cbank|European Central Bank|50.1090|8.7030|DE|Euro
+cbank|Bank of Japan|35.6862|139.7715|JP|Yen
+cbank|Bank of England|51.5142|-0.0885|GB|Pound
+cbank|People's Bank of China|39.9110|116.3530|CN|Yuan
+cbank|Swiss National Bank|47.3680|8.5400|CH|Swiss franc
+cbank|Bank of Canada|45.4210|-75.7030|CA|Canadian dollar
+cbank|Reserve Bank of Australia|-33.8680|151.2110|AU|Australian dollar
+cbank|Reserve Bank of New Zealand|-41.2790|174.7760|NZ|New Zealand dollar
+cbank|Norges Bank|59.9090|10.7420|NO|Krone
+cbank|Riksbank|59.3290|18.0640|SE|Swedish krona
+cbank|Danmarks Nationalbank|55.6770|12.5850|DK|Danish krone
+cbank|Bank of Russia|55.7630|37.6210|RU|Ruble
+cbank|Reserve Bank of India|18.9330|72.8360|IN|Rupee
+cbank|Bank of Korea|37.5620|126.9800|KR|Won
+cbank|Central Bank of Taiwan|25.0350|121.5140|TW|Taiwan dollar
+cbank|Hong Kong Monetary Authority|22.2855|114.1590|HK|Dollar peg
+cbank|Monetary Authority of Singapore|1.2750|103.8470|SG|Singapore dollar
+cbank|Bank Indonesia|-6.1820|106.8220|ID|Rupiah
+cbank|Saudi Central Bank|24.6630|46.7080|SA|Riyal, pegged to the dollar
+cbank|Central Bank of the UAE|24.4760|54.3560|AE|Dirham, pegged to the dollar
+cbank|Central Bank of Turkey|39.9370|32.8560|TR|Lira
+cbank|Bank of Israel|31.7810|35.2010|IL|Shekel
+cbank|Central Bank of Iran|35.7560|51.4290|IR|Rial
+cbank|Central Bank of Brazil|-15.8030|-47.8840|BR|Real
+cbank|Banco de Mexico|19.4340|-99.1400|MX|Peso
+cbank|Central Bank of Argentina|-34.6050|-58.3720|AR|Argentine peso
+cbank|Central Bank of Chile|-33.4420|-70.6520|CL|Chilean peso
+cbank|South African Reserve Bank|-25.7440|28.1930|ZA|Rand
+cbank|Central Bank of Nigeria|9.0520|7.4870|NG|Naira
+cbank|Central Bank of Egypt|30.0470|31.2420|EG|Egyptian pound
+cbank|National Bank of Poland|52.2370|21.0130|PL|Zloty
+cbank|National Bank of Ukraine|50.4480|30.5290|UA|Hryvnia
+cbank|Bank for International Settlements|47.5480|7.5920|CH|Basel. The bank of the central banks
+center|New York|40.7075|-74.0090|US|Global financial center
+center|London|51.5130|-0.0880|GB|Global financial center
+center|Hong Kong|22.2810|114.1600|HK|Global financial center
+center|Singapore|1.2820|103.8510|SG|Global financial center
+center|San Francisco|37.7940|-122.4000|US|Venture capital and tech
+center|Chicago|41.8790|-87.6320|US|Derivatives
+center|Shanghai|31.2360|121.5050|CN|Lujiazui
+center|Shenzhen|22.5350|114.0550|CN|Futian
+center|Beijing|39.9150|116.3600|CN|Financial Street
+center|Tokyo|35.6820|139.7700|JP|Marunouchi
+center|Seoul|37.5250|126.9250|KR|Yeouido
+center|Frankfurt|50.1130|8.6720|DE|Euro area
+center|Paris|48.8920|2.2380|FR|La Defense
+center|Zurich|47.3700|8.5390|CH|Private banking
+center|Geneva|46.2040|6.1460|CH|Commodity trading houses
+center|Luxembourg|49.6290|6.1620|LU|Investment funds
+center|Dublin|53.3490|-6.2480|IE|Investment funds
+center|Amsterdam|52.3380|4.8730|NL|Zuidas
+center|Dubai|25.2110|55.2800|AE|DIFC
+center|Abu Dhabi|24.5010|54.3900|AE|ADGM and sovereign funds
+center|Riyadh|24.7620|46.6410|SA|King Abdullah Financial District
+center|Mumbai|19.0650|72.8690|IN|Bandra Kurla Complex
+center|Toronto|43.6480|-79.3810|CA|Bay Street
+center|Sydney|-33.8650|151.2090|AU|Australia
+center|Sao Paulo|-23.5870|-46.6820|BR|Faria Lima
+center|Johannesburg|-26.1070|28.0560|ZA|Sandton
+hub|Permian Basin|31.85|-102.35|US|Oil and gas. The biggest US oil field
+hub|Eagle Ford|28.60|-98.60|US|Oil and gas
+hub|Bakken|48.00|-103.20|US|Oil
+hub|Marcellus Shale|41.60|-76.50|US|Natural gas
+hub|Henry Hub|29.89|-92.03|US|The delivery point of US natural gas futures
+hub|Athabasca oil sands|57.02|-111.60|CA|Oil
+hub|US Corn Belt|41.90|-93.40|US|Corn and soybeans
+hub|US wheat belt|38.50|-98.50|US|Hard red winter wheat
+hub|Ghawar|25.43|49.62|SA|Oil. The largest conventional field in the world
+hub|Burgan|28.94|47.95|KW|Oil
+hub|Rumaila|30.16|47.40|IQ|Oil
+hub|Kirkuk|35.50|44.35|IQ|Oil
+hub|Khuzestan|31.30|49.20|IR|Most of Iran's oil
+hub|Samotlor|61.20|76.70|RU|Oil, West Siberia
+hub|Urengoy and Yamal|66.50|76.50|RU|Natural gas
+hub|Tengiz|46.17|53.38|KZ|Oil
+hub|Groningen|53.30|6.80|NL|Natural gas, closed in 2024
+hub|Orinoco Belt|8.50|-64.50|VE|Heavy oil
+hub|Vaca Muerta|-38.50|-69.00|AR|Shale oil and gas
+hub|Mato Grosso|-12.90|-55.90|BR|Soybeans and corn
+hub|Minas Gerais coffee|-20.90|-45.90|BR|Arabica coffee
+hub|Sao Paulo sugar|-21.50|-48.50|BR|Sugar and ethanol
+hub|Argentine Pampas|-33.60|-61.60|AR|Soybeans, corn and wheat
+hub|Ukrainian grain belt|48.90|32.30|UA|Wheat, corn and sunflower
+hub|Russian grain belt (Rostov)|47.00|41.00|RU|Wheat
+hub|Punjab|30.90|75.80|IN|Wheat and rice
+hub|Ivory Coast cocoa|6.40|-6.30|CI|The largest cocoa producer
+hub|Ghana cocoa|6.50|-2.20|GH|Cocoa
+hub|Vietnam Central Highlands|12.70|108.05|VN|Robusta coffee
+hub|Sumatra palm oil|0.50|101.40|ID|Palm oil
+hub|Bowen Basin|-22.60|148.20|AU|Coking coal
+hub|Shanxi coal|37.60|112.20|CN|Coal
+hub|Inner Mongolia coal|39.60|109.80|CN|Coal
+hub|Taiwan chips (Hsinchu)|24.78|121.00|TW|Semiconductors. TSMC
+hub|South Korea chips (Giheung and Pyeongtaek)|37.10|127.05|KR|Semiconductors. Samsung
+vault|Federal Reserve Bank of New York|40.7083|-74.0087|US|Holds gold for other countries' central banks, about 6,300 tonnes
+vault|Fort Knox|37.8830|-85.9650|US|US Bullion Depository. 147.3 million troy ounces, about 4,580 tonnes
+vault|West Point Mint|41.3960|-73.9650|US|About 54 million troy ounces, 1,680 tonnes
+vault|Denver Mint|39.7390|-104.9920|US|About 43.9 million troy ounces, 1,360 tonnes
+vault|Bank of England vaults|51.5140|-0.0890|GB|Gold of the UK, other central banks and commercial banks
+vault|London bullion vaults|51.4700|-0.4000|GB|Commercial vaults of the London market, near Heathrow and inside the M25
+vault|Banque de France La Souterraine|48.8640|2.3390|FR|France's gold, Paris
+vault|Bundesbank Frankfurt|50.1340|8.6610|DE|About half of Germany's gold
+vault|Banca d'Italia, Rome|41.8990|12.4910|IT|About 44% of Italy's gold
+vault|Swiss National Bank vault, Bern|46.9470|7.4440|CH|About 70% of Switzerland's gold
+vault|COMEX approved vaults, New York|40.6600|-73.7800|US|Warehouses behind gold futures deliveries
+vault|Shanghai Gold Exchange|31.2200|121.4900|CN|Exchange vaults
+vault|Zurich refiners and vaults|47.4500|8.5600|CH|Commercial vaults
+vault|Singapore Le Freeport|1.3760|103.9990|SG|Commercial vault
+vault|Reserve Bank of India, Nagpur|21.1530|79.0800|IN|Part of India's gold
+goldres|United States|38.89|-77.03|US|8,133.5 tonnes of official gold (World Gold Council / IMF, early 2026)
+goldres|Germany|50.11|8.66|DE|3,350 tonnes of official gold (World Gold Council / IMF, early 2026)
+goldres|Italy|41.90|12.49|IT|2,452 tonnes of official gold (World Gold Council / IMF, early 2026)
+goldres|France|48.86|2.34|FR|2,437 tonnes of official gold (World Gold Council / IMF, early 2026)
+goldres|China|39.91|116.35|CN|About 2,331 tonnes of official gold (World Gold Council, mid 2026)
+goldres|Russia|55.76|37.62|RU|About 2,300 tonnes of official gold (World Gold Council / IMF, 2026)
+goldres|Switzerland|46.95|7.44|CH|About 1,040 tonnes of official gold (World Gold Council / IMF, 2026)
+mineral|Mountain Pass|35.48|-115.53|US|Rare earths. MP Materials
+mineral|Bayan Obo|41.78|109.97|CN|Rare earths. The largest deposit in the world
+mineral|Mount Weld|-28.86|122.55|AU|Rare earths. Lynas
+mineral|Lynas Kuantan|3.98|103.38|MY|Rare earth processing
+mineral|Ganzhou|25.00|114.90|CN|Heavy rare earths
+mineral|Kvanefjeld|60.98|-45.98|GL|Rare earth deposit, not mined
+mineral|Greenbushes|-33.86|116.06|AU|Lithium. The largest hard-rock lithium mine
+mineral|Pilgangoora|-21.04|118.90|AU|Lithium
+mineral|Salar de Atacama|-23.50|-68.30|CL|Lithium brine. SQM and Albemarle
+mineral|Salar del Hombre Muerto|-25.35|-67.00|AR|Lithium brine
+mineral|Salar de Uyuni|-20.20|-67.50|BO|Lithium brine, mostly undeveloped
+mineral|Thacker Pass|41.71|-118.06|US|Lithium, being built
+mineral|Silver Peak|37.75|-117.60|US|Lithium brine
+mineral|Escondida|-24.27|-69.07|CL|Copper. The largest copper mine in the world. BHP
+mineral|Collahuasi|-20.98|-68.69|CL|Copper
+mineral|El Teniente|-34.09|-70.35|CL|Copper. Codelco
+mineral|Chuquicamata|-22.29|-68.90|CL|Copper. Codelco
+mineral|Cerro Verde|-16.53|-71.59|PE|Copper
+mineral|Antamina|-9.54|-77.05|PE|Copper and zinc
+mineral|Las Bambas|-14.10|-72.32|PE|Copper
+mineral|Grasberg|-4.06|137.11|ID|Copper and gold. Freeport
+mineral|Morenci|33.09|-109.36|US|Copper. Freeport
+mineral|Bingham Canyon|40.52|-112.15|US|Copper. Rio Tinto
+mineral|Oyu Tolgoi|43.01|106.85|MN|Copper. Rio Tinto
+mineral|Kamoa-Kakula|-10.77|25.25|CD|Copper. Ivanhoe and Zijin
+mineral|Tenke Fungurume|-10.57|26.20|CD|Cobalt and copper. CMOC
+mineral|Kisanfu|-10.78|25.93|CD|Cobalt and copper. CMOC
+mineral|Mutanda|-10.79|25.81|CD|Cobalt and copper. Glencore
+mineral|Cobre Panama|8.84|-80.65|PA|Copper, stopped since late 2023
+mineral|Morowali|-2.83|122.16|ID|Nickel processing
+mineral|Weda Bay|0.47|127.97|ID|Nickel
+mineral|Norilsk|69.33|88.21|RU|Nickel, palladium and platinum
+mineral|Sudbury|46.50|-81.10|CA|Nickel
+mineral|Goro|-22.29|166.95|NC|Nickel
+mineral|Bushveld platinum belt|-25.67|27.25|ZA|Platinum group metals
+mineral|Balama|-13.30|38.67|MZ|Graphite
+mineral|Carajas|-6.06|-50.18|BR|Iron ore. Vale
+mineral|Pilbara iron ore (Newman)|-23.36|119.67|AU|Iron ore. BHP and Rio Tinto
+mineral|Simandou|8.90|-8.90|GN|Iron ore
+mineral|Araxa|-19.66|-46.94|BR|Niobium. Most of the world's supply
+mineral|McArthur River|57.76|-105.05|CA|Uranium. Cameco
+mineral|Cigar Lake|58.07|-104.54|CA|Uranium. Cameco
+mineral|Inkai|45.33|67.50|KZ|Uranium. Kazatomprom
+mineral|Arlit|18.74|7.32|NE|Uranium
+mineral|Olympic Dam|-30.44|136.88|AU|Copper and uranium. BHP
+mineral|Muruntau|41.50|64.58|UZ|Gold. The largest open-pit gold mine
+mineral|Nevada Gold Mines (Carlin)|40.90|-116.33|US|Gold. Barrick and Newmont
+mineral|Shizhuyuan|25.76|113.17|CN|Tungsten and bismuth
+mineral|Xikuangshan|27.77|111.49|CN|Antimony
+mineral|Khouribga|32.90|-6.90|MA|Phosphate
+lng|Sabine Pass LNG|29.74|-93.87|US|Export. Cheniere, about 30 million tonnes a year
+lng|Corpus Christi LNG|27.88|-97.27|US|Export. Cheniere
+lng|Cameron LNG|30.04|-93.33|US|Export. About 14 million tonnes a year
+lng|Freeport LNG|28.94|-95.31|US|Export. About 15 million tonnes a year
+lng|Calcasieu Pass|29.77|-93.34|US|Export. Venture Global
+lng|Plaquemines LNG|29.60|-89.89|US|Export. Venture Global
+lng|Cove Point|38.39|-76.41|US|Export
+lng|Elba Island|32.08|-81.00|US|Export
+lng|LNG Canada|54.01|-128.68|CA|Export. Kitimat, started in 2025
+lng|Ras Laffan|25.91|51.58|QA|Export. About 77 million tonnes a year, being expanded
+lng|Das Island LNG|25.16|52.87|-|Export. Abu Dhabi
+lng|Qalhat|22.66|59.40|OM|Export
+lng|Yamal LNG|71.26|72.07|RU|Export. Sabetta
+lng|Arctic LNG 2|70.98|73.87|RU|Export, under sanctions
+lng|Sakhalin-2 LNG|46.62|142.91|RU|Export. Prigorodnoye
+lng|Hammerfest LNG|70.69|23.60|NO|Export. Melkoya
+lng|Bonny Island LNG|4.42|7.15|NG|Export. About 22 million tonnes a year
+lng|Soyo|-6.12|12.33|AO|Export. Angola LNG
+lng|Arzew LNG|35.82|-0.25|DZ|Export
+lng|Idku|31.35|30.30|EG|Export
+lng|Damietta|31.43|31.75|EG|Export
+lng|Atlantic LNG|10.19|-61.70|TT|Export. Point Fortin
+lng|Peru LNG|-13.25|-76.30|PE|Export. Pampa Melchorita
+lng|Gorgon|-20.79|115.45|AU|Export. Barrow Island, about 15.6 million tonnes a year
+lng|Wheatstone|-21.68|115.02|AU|Export
+lng|North West Shelf (Karratha)|-20.60|116.77|AU|Export
+lng|Darwin LNG|-12.52|130.87|AU|Export
+lng|Ichthys LNG|-12.53|130.92|AU|Export
+lng|Gladstone (Curtis Island)|-23.77|151.20|AU|Export. Three plants
+lng|PNG LNG|-9.35|147.00|PG|Export
+lng|Bintulu|3.27|113.07|MY|Export. About 29 million tonnes a year
+lng|Tangguh|-2.45|133.13|ID|Export
+lng|Bontang|0.10|117.48|ID|Export
+lng|Futtsu|35.34|139.83|JP|Import
+lng|Sodegaura|35.46|139.98|JP|Import
+lng|Chita|34.98|136.84|JP|Import
+lng|Incheon|37.34|126.61|KR|Import. Among the largest in the world
+lng|Pyeongtaek|37.01|126.79|KR|Import
+lng|Tongyeong|34.91|128.45|KR|Import
+lng|Yung-An|22.82|120.20|TW|Import
+lng|Taichung LNG|24.27|120.50|TW|Import
+lng|Dapeng|22.58|114.44|CN|Import. Guangdong
+lng|Yangshan LNG|30.62|122.10|CN|Import. Shanghai
+lng|Rudong|32.53|121.43|CN|Import. Jiangsu
+lng|Tangshan Caofeidian|38.93|118.53|CN|Import
+lng|Dahej|21.68|72.55|IN|Import. The largest in India
+lng|Hazira|21.10|72.62|IN|Import
+lng|Port Qasim|24.76|67.33|PK|Import
+lng|Map Ta Phut|12.66|101.15|TH|Import
+lng|Gate Rotterdam|51.97|4.07|NL|Import
+lng|Eemshaven|53.45|6.83|NL|Import. Floating
+lng|Zeebrugge LNG|51.35|3.22|BE|Import
+lng|Dunkirk LNG|51.04|2.20|FR|Import
+lng|Montoir|47.31|-2.14|FR|Import
+lng|Fos Cavaou|43.41|4.90|FR|Import
+lng|Isle of Grain|51.45|0.70|GB|Import. The largest in Europe
+lng|South Hook|51.71|-5.08|GB|Import. Milford Haven
+lng|Wilhelmshaven|53.64|8.11|DE|Import. Floating
+lng|Brunsbuettel|53.89|9.15|DE|Import. Floating
+lng|Swinoujscie|53.91|14.29|PL|Import
+lng|Klaipeda|55.66|21.13|LT|Import. Floating
+lng|Barcelona LNG|41.34|2.16|ES|Import
+lng|Huelva|37.18|-6.91|ES|Import
+lng|Sines|37.94|-8.84|PT|Import
+lng|Porto Levante|45.09|12.58|IT|Import. Offshore
+lng|Piombino|42.94|10.55|IT|Import. Floating
+lng|Revithoussa|37.96|23.40|GR|Import
+lng|Alexandroupolis|40.77|25.90|GR|Import. Floating
+lng|Aliaga LNG|38.83|26.94|TR|Import

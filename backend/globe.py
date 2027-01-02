@@ -10,6 +10,7 @@
   rss:*       headlines, pinned where the headline says              1 minute
   gdelt       world events with a place, from GDELT                  15 minutes
   quakes, prices, straits                                            1 minute, 1 minute, 6 hours
+  the 1.59.0 feeds (storms, fires, floods, volcanoes, tsunamis, US weather alerts and airspace limits, attacks on ships, the US fleet, pipelines and ports): globe_feeds.py
 
 Nothing here is estimated. A ship is drawn where it last reported, with the time of that report; a move is only ever drawn between two reports that
 were received. A feed that fails says so and keeps its last answer with its time. When the tab is closed only the ship feeds run, every 30 minutes,
@@ -31,6 +32,7 @@ from urllib.parse import quote
 
 import httpx
 
+from . import globe_feeds as gf
 from .services.places import find
 
 log = logging.getLogger("globe")
@@ -40,11 +42,12 @@ OW = {"malacca": (0, 98, 7, 106), "gibraltar": (34, -9, 38, 0), "channel": (49, 
 RSS = {"BBC": "https://feeds.bbci.co.uk/news/world/rss.xml", "Al Jazeera": "https://www.aljazeera.com/xml/rss/all.xml", "Guardian": "https://www.theguardian.com/world/rss",
        "NYT": "https://rss.nytimes.com/services/xml/rss/nyt/World.xml", "CNBC": "https://www.cnbc.com/id/100003114/device/rss/rss.html"}
 PRICES = {"CL=F": "WTI", "BZ=F": "BRENT", "NG=F": "NAT GAS", "GC=F": "GOLD"}
-STRAITS = {"chokepoint6": ("Hormuz", 26.57, 56.25), "chokepoint4": ("Bab el-Mandeb", 12.6, 43.35), "chokepoint1": ("Suez", 30.5, 32.34), "chokepoint5": ("Malacca", 2.5, 101.4),
-           "chokepoint3": ("Bosporus", 41.1, 29.07), "chokepoint2": ("Panama", 9.1, -79.7), "chokepoint8": ("Gibraltar", 35.95, -5.6), "chokepoint7": ("Cape of Good Hope", -34.8, 18.4)}
+STRAITS = [("Hormuz", 26.57, 56.25, "hormuz"), ("Bab el-Mandeb", 12.6, 43.35, "mandeb"), ("Suez Canal", 30.5, 32.34, "suez"), ("Malacca", 2.5, 101.4, "malacca"), ("Turkish Straits", 41.1, 29.07, "bosp"), ("Danish Straits", 55.9, 12.7, "oresund|danish"),
+           ("Panama Canal", 9.1, -79.7, "panama"), ("Taiwan Strait", 24.5, 119.5, "taiwan"), ("Gibraltar", 35.95, -5.6, "gibraltar"), ("Cape of Good Hope", -34.8, 18.4, "good hope")]
 GROUPS = {"Headlines": ("rss:",), "World events": ("gdelt",), "Ships, Hormuz": ("hormuznow", "hormuz"), "Ships, Red Sea": ("bab",), "Ships, Baltic": ("baltic", "vessels"), "Ships, other areas": ("ow:",),
-          "Military aircraft": ("planes",), "Earthquakes": ("quakes",), "Oil and gold prices": ("prices:",), "Strait counts": ("straits",)}
-SHIPS = ("hormuznow", "hormuz", "bab", "baltic", "vessels", "ow:")
+          "Military aircraft": ("planes",), "Earthquakes": ("quakes",), "Oil and gold prices": ("prices:",), "Strait counts": ("straits",), "Storms, fires, floods": ("eonet", "gdacs", "nhc"), "US weather alerts": ("nws",), "Tsunami alerts": ("tsunami:",),
+          "Volcano reports": ("volcano",), "US airspace limits": ("tfr",), "Attacks on ships": ("ukmto",), "US fleet": ("usni",), "Warships on AIS": ("owm:",), "Pipelines, LNG, ports": ("infra",)}
+SHIPS = ("hormuznow", "hormuz", "bab", "baltic", "vessels", "ow:", "owm:")
 DAY, OPEN = 86400, 180                                    # OPEN: the tab counts as open this long after it last asked
 _W = lambda words: re.compile(r"\b(?:" + words + r")\b", re.I)
 KINDS = [("energy", _W(r"oil|crude|brent|opec\+?|lng|natural gas|gas (?:field|pipeline|prices?|plant)|refiner(?:y|ies)|tankers?|pipelines?|petrol|diesel|gasoline|barrels?|power grid|blackouts?|nuclear plant|aramco|energy")),
@@ -88,9 +91,9 @@ def kind_of(text: str) -> str | None:
 
 
 def ais_kind(code) -> str | None:
-    """oil stands for a tanker of any cargo: the ship's own signal only says tanker (80 to 89) or cargo (70 to 79)."""
+    """oil stands for a tanker of any cargo: the ship's own signal only says tanker (80 to 89), cargo (70 to 79) or military (35)."""
     c = num(code) or 0
-    return "oil" if 80 <= c < 90 else "cargo" if 70 <= c < 80 else None
+    return "oil" if 80 <= c < 90 else "cargo" if 70 <= c < 80 else "navy" if c == 35 else None
 
 
 def name_kind(cat: str) -> str | None:
@@ -99,7 +102,13 @@ def name_kind(cat: str) -> str | None:
         return "gas"
     if "tanker" in c or "oil" in c or "fso" in c or "fpso" in c:
         return "oil"
-    return "cargo" if any(w in c for w in ("bulk", "cargo", "container", "carrier", "ro-ro", "roro", "vehicle")) else None
+    if "container" in c:
+        return "box"
+    if "bulk" in c or "ore carrier" in c:
+        return "bulk"
+    if any(w in c for w in ("naval", "navy", "warship", "military", "patrol")):
+        return "navy"
+    return "cargo" if any(w in c for w in ("cargo", "carrier", "ro-ro", "roro", "vehicle")) else None
 
 
 def ship(i, a, b, t, kind, **x):
@@ -239,7 +248,7 @@ def read_gdelt(events: bytes, articles: bytes) -> list:
         if key not in seen:
             seen.add(key)
             out.append({k: v for k, v in r.items() if k != "n"})
-    return out[:60]
+    return out[:45]
 
 
 def read_quakes(text: str) -> list:
@@ -254,22 +263,22 @@ def read_price(text: str) -> dict:
 
 
 def read_straits(text: str) -> list:
-    """Tankers a day, average of the last seven days counted, next to the same seven dates a year earlier."""
-    days = {}
+    """Ships a day, average of the last seven days counted, next to the same seven dates a year earlier. Danish Straits is PortWatch's Oresund count."""
+    days, cols = {}, ("n_tanker", "n_total", "n_container", "n_dry_bulk")
     for f in json.loads(text)["features"]:
         r = f["attributes"]
         d = r["date"][:10] if isinstance(r["date"], str) else datetime.fromtimestamp(r["date"] / 1000, timezone.utc).strftime("%Y-%m-%d")
-        days.setdefault(r["portid"], {})[d] = (r["n_tanker"] or 0, r["n_total"] or 0)
+        days.setdefault(str(r.get("portname")), {})[d] = [r.get(c) or 0 for c in cols]
     out = []
-    for p, (name, a, b) in STRAITS.items():
-        d = days.get(p) or {}
+    for name, a, b, rx in STRAITS:
+        d = next((v for k, v in days.items() if re.search(rx, k, re.I)), {})
         last = sorted(d)[-7:]
         if len(last) < 7:
             continue
         old = [d[x] for x in (str(int(y[:4]) - 1) + y[4:] for y in last) if x in d]
-        now = [sum(d[x][i] for x in last) / 7 for i in (0, 1)]
+        now = [sum(d[x][i] for x in last) / 7 for i in range(4)]
         then = sum(x[0] for x in old) / len(old) if len(old) >= 5 else None
-        out.append({"name": name, "lat": a, "lon": b, "tankers": round(now[0], 1), "ships": round(now[1], 1), "day": last[-1], "year": round(100 * (now[0] / then - 1)) if then else None})
+        out.append({"name": name, "lat": a, "lon": b, "tankers": round(now[0], 1), "ships": round(now[1], 1), "container": round(now[2], 1), "bulk": round(now[3], 1), "day": last[-1], "year": round(100 * (now[0] / then - 1)) if then else None})
     if not out:
         raise ValueError("no strait counts")
     return out
@@ -280,13 +289,17 @@ class Globe:
 
     def __init__(self, clock=time.time, phone=False, db=None):
         self.clock, self.phone, self.db, self.lock = clock, phone, db, threading.RLock()
-        self.asked, self.data, self.state, self.trails, self.extra = 0.0, {}, {}, {}, {}
-        self.gdelt_done, self.tracked, self.pick, self.cleaned, self.plane_site = [], set(), None, clock(), 0
+        self.asked, self.data, self.state, self.trails, self.extra, self.flown = 0.0, {}, {}, {}, {}, {}
+        self.zoned, self.gdelt_done, self.tracked, self.pick, self.cleaned, self.plane_site = (None, []), [], set(), None, clock(), 0
         if db:
             try:
                 old = json.loads(db.get_meta("globe:trails") or "{}")
                 self.trails = {k: [tuple(p) for p in v] for k, v in old.items()}
             except (ValueError, TypeError, AttributeError):
+                pass
+            try:
+                self.data["infra"] = json.loads(db.get_meta("globe:infra") or "null") or {}
+            except ValueError:
                 pass
 
     # ---- what to fetch ----
@@ -299,8 +312,8 @@ class Globe:
              "bab": ("https://hormuz.data-tracking.net/api/bab/ships", 1800, False),
              "vessels": ("https://meri.digitraffic.fi/api/ais/v1/vessels", 3600, True), "baltic": (f"https://meri.digitraffic.fi/api/ais/v1/locations?from={int(now - 1800) * 1000}", 60, True),
              "planes": ("https://api.adsb.lol/v2/mil", 15 if not self.phone else 30, False), "quakes": ("https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_day.geojson", 60, True),
-             "straits": ("https://services9.arcgis.com/weJ1QsnbMYJlCHdG/arcgis/rest/services/Daily_Chokepoints_Data/FeatureServer/0/query?f=json&outFields=date,portid,n_tanker,n_total&returnGeometry=false"
-                         "&resultRecordCount=5000&maxRecordCountFactor=5&where=" + quote(f"portid IN ({','.join(repr(p) for p in STRAITS)}) AND ({when})"), 21600, True)}
+             "straits": ("https://services9.arcgis.com/weJ1QsnbMYJlCHdG/arcgis/rest/services/Daily_Chokepoints_Data/FeatureServer/0/query?f=json&outFields=date,portname,n_tanker,n_total,n_container,n_dry_bulk&returnGeometry=false"
+                         "&resultRecordCount=5000&maxRecordCountFactor=5&where=" + quote(when), 21600, True)}
         if self.plane_site % 2:
             f["planes"] = ("https://opendata.adsb.fi/api/v2/mil", *f["planes"][1:])
         for k, (a, b, c, d) in OW.items():
@@ -309,6 +322,9 @@ class Globe:
             f["rss:" + k] = (u, 60, False)
         for k in PRICES:
             f["prices:" + k] = (f"https://query1.finance.yahoo.com/v8/finance/chart/{quote(k)}?range=1d&interval=5m", 60, False)
+        for k in OW:
+            f["owm:" + k] = (f["ow:" + k][0].replace("type=70-89", "type=35"), 900, False)
+        f.update(gf.feeds(now))
         if not self.phone:
             f["gdelt"] = ("http://data.gdeltproject.org/gdeltv2/lastupdate.txt", 300, False)
         return f
@@ -344,7 +360,7 @@ class Globe:
         for f, sub, a, b in (("hormuz", "", 26.57, 56.25), ("bab", "bab/", 12.6, 43.35)):
             for s in self.data.get(f, []):
                 mine = s["id"] == self.pick
-                if s["id"] not in self.tracked and (mine or len(self.tracked) < 60 and s["kind"] != "cargo" and (s.get("sog") or 0) > 3):
+                if s["id"] not in self.tracked and (mine or len(self.tracked) < 60 and s["kind"] in ("oil", "gas") and (s.get("sog") or 0) > 3):
                     todo.append((not mine, far(a, b, s["lat"], s["lon"]), s["id"], sub))
         if not todo:
             return []
@@ -396,7 +412,13 @@ class Globe:
                                          draft=(num(v.get("draught")) or 0) / 10 or None, hdg=h if h is not None and h < 360 else num(p.get("cog")), src="Fintraffic / digitraffic.fi"))
             if not self.extra:
                 raise ValueError("ship types are not here yet")
-        elif name.startswith("ow:"):
+        elif name in gf.READ or name.split(":")[0] in gf.READ:
+            rows = gf.READ[name if name in gf.READ else name.split(":")[0]](text, now)
+            if name == "infra":
+                if self.db:
+                    self.db.set_meta("globe:infra", text)
+                rows = json.loads(text)
+        elif name.startswith(("ow:", "owm:")):
             rows = read_openwaters(text)
         elif name.startswith("rss:"):
             rows = read_rss(text, name[4:], now)
@@ -409,11 +431,17 @@ class Globe:
             self.data[name] = rows
             if name.startswith(SHIPS):
                 self._trail(rows)
+            if name == "planes":
+                for p in rows:
+                    tr = self.flown.setdefault(p["id"], [])
+                    if not tr or p["t"] - tr[-1][0] >= 90:
+                        tr.append((p["t"], p["lat"], p["lon"]))
+                self.flown = {k: [x for x in v if now - x[0] < 7200] for k, v in self.flown.items() if now - v[-1][0] < 1800}
 
     def add_events(self, rows, stamp) -> None:
         with self.lock:
             now = self.clock()
-            self.data["gdelt"] = [r for r in self.data.get("gdelt", []) if now - r["t"] < 21600 and r["url"] not in {x["url"] for x in rows}] + rows
+            self.data["gdelt"] = [r for r in self.data.get("gdelt", []) if now - r["t"] < DAY and r["url"] not in {x["url"] for x in rows}] + rows
             self.gdelt_done = (self.gdelt_done + [stamp])[-40:]
             self.state.setdefault("gdelt", {"tried": now}).update(at=now, bad=0, error=None, busy=False)
 
@@ -470,7 +498,14 @@ class Globe:
                 out[s["id"]] = s
         return list(out.values())
 
-    def page(self, pick=None) -> dict:
+    def _zones(self, news) -> list:
+        key = (len(news), news[0]["url"] if news else "")
+        if self.zoned[0] != key:
+            self.zoned = key, gf.zones(news)
+        return self.zoned[1]
+
+    def page(self, pick=None, had: float = 0) -> dict:
+        """had: when the page last got the trails; they are big, so they are only sent every two minutes."""
         with self.lock:
             self.pick = pick or self.pick
             self.asked = now = self.clock()
@@ -481,11 +516,17 @@ class Globe:
                 if key not in seen and now - r["t"] < DAY:
                     seen.add(key)
                     news.append(r)
-            tr = {}
-            for s in ships:
-                t = [p for p in self.trails.get(s["id"], []) if now - p[0] < DAY]
-                if len(t) > 1:
-                    tr[s["id"]] = [[p[0], p[1], p[2]] for p in t]
+            more = now - (had or 0) > 120
+            tr, fl = {}, {}
+            if more:
+                for x in ships:
+                    t = [p for p in self.trails.get(x["id"], []) if now - p[0] < DAY]
+                    if len(t) > 1:
+                        tr[x["id"]] = [[p[0], p[1], p[2]] for p in t]
+                fl = {k: [[p[0], p[1], p[2]] for p in v] for k, v in self.flown.items() if len(v) > 1}
+            for n in news:
+                n.setdefault("tags", gf.tags(n["title"]))
+            events = [e for k, v in self.data.items() if k.split(":")[0] in gf.EVENTS for e in v]
             groups = []
             for label, pre in GROUPS.items():
                 st = [(k, v) for k, v in self.state.items() if k.startswith(pre)]
@@ -493,10 +534,10 @@ class Globe:
                 bad = [k for k, v in st if v.get("error")]
                 groups.append({"name": label, "at": int(max(ok)) if ok else None, "waiting": not ok and not bad and bool(st), "failed": len(bad), "of": len(st), "error": next((v["error"] for _, v in st if v.get("error")), None) if not ok else None})
             first = min((v[0][0] for v in tr.values()), default=None)
-            return {"now": int(now), "ships": ships, "trails": tr, "since": first, "planes": self.data.get("planes", []) if now - (self.state.get("planes", {}).get("at") or 0) < 900 else [],
-                    "news": news[:250], "quakes": self.data.get("quakes", []), "straits": self.data.get("straits", []),
+            return {"now": int(now), "ships": ships, **({"trails": tr, "flown": fl, "since": first} if more else {}), "events": gf.merge(events), "zones": self._zones(news), "infra_at": self.state.get("infra", {}).get("at"), "planes": self.data.get("planes", []) if now - (self.state.get("planes", {}).get("at") or 0) < 900 else [],
+                    "news": news[:400], "quakes": self.data.get("quakes", []), "straits": self.data.get("straits", []),
                     "prices": [{"name": n, **self.data["prices:" + k]} for k, n in PRICES.items() if "prices:" + k in self.data], "sources": [g for g in groups if g["of"]],
-                    "credits": ["hormuz.now", "hormuz.data-tracking.net (CC BY 4.0)", "Open Waters AIS", "Fintraffic / digitraffic.fi (CC BY 4.0)", "adsb.lol (ODbL)", "adsb.fi", "GDELT", "IMF PortWatch", "USGS", "GeoNames (CC BY 4.0)", "Natural Earth"]}
+                    "credits": ["hormuz.now", "hormuz.data-tracking.net (CC BY 4.0)", "Open Waters AIS", "Fintraffic / digitraffic.fi (CC BY 4.0)", "adsb.lol (ODbL)", "adsb.fi", "GDELT", "IMF PortWatch", "USGS", *gf.CREDITS, "GeoNames (CC BY 4.0)", "Natural Earth"]}
 
 
 class GlobeFeed:
@@ -508,9 +549,9 @@ class GlobeFeed:
         self.client = client or httpx.Client(timeout=40.0, follow_redirects=True, headers=UA)
         self._stop, self._wake, self._thread, self._saved = threading.Event(), threading.Event(), None, clock()
 
-    def page(self, pick=None) -> dict:
+    def page(self, pick=None, had: float = 0) -> dict:
         first = not self.globe.open()
-        out = self.globe.page(pick)
+        out = self.globe.page(pick, had)
         if first:
             self._wake.set()
         return out
@@ -584,6 +625,12 @@ class GlobeFeed:
 
 def register(app):
     @app.get("/api/globe")
-    def globe_page(pick: str | None = None):
+    def globe_page(pick: str | None = None, had: float = 0):
         g = getattr(app.state, "globe", None)
-        return {"available": True, **g.page(pick)} if g else {"available": False, "reason": "The globe's feeds are not running."}
+        return {"available": True, **g.page(pick, had)} if g else {"available": False, "reason": "The globe's feeds are not running."}
+
+    @app.get("/api/globe/infra")
+    def globe_infra():
+        """Pipelines, LNG terminals, nuclear plants and ports: made by GitHub from Global Energy Monitor and IMF PortWatch (phone/globe_job.py)."""
+        g = getattr(app.state, "globe", None)
+        return (getattr(g, "globe", g).data.get("infra") if g else None) or {}

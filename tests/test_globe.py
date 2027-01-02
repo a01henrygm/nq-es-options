@@ -50,7 +50,8 @@ def test_only_reported_positions_and_the_newest_wins(g):
 
 
 def test_gas_and_cargo_are_told_apart():
-    assert [gl.name_kind(x) for x in ("LNG Tanker", "LPG Carrier", "Crude Oil Tanker", "Asphalt/Bitumen Tanker", "Bulk Carrier", "Accommodation Ship")] == ["gas", "gas", "oil", "oil", "cargo", None]
+    assert [gl.name_kind(x) for x in ("LNG Tanker", "LPG Carrier", "Crude Oil Tanker", "Asphalt/Bitumen Tanker", "Bulk Carrier", "Accommodation Ship")] == ["gas", "gas", "oil", "oil", "bulk", None]
+    assert gl.name_kind("Container Ship") == "box" and gl.name_kind("Vehicle Carrier") == "cargo" and gl.ais_kind(35) == "navy"
     assert gl.ais_kind(84) == "oil" and gl.ais_kind(70) == "cargo" and gl.ais_kind(36) is None
 
 
@@ -105,12 +106,12 @@ def test_rss_quakes_planes_prices_and_straits(g):
     assert g.give("quakes", B({"features": [{"id": "q", "geometry": {"coordinates": [139.0, 35.0, 10]}, "properties": {"mag": 5.1, "place": "T", "time": NOW * 1000, "url": "https://x.test"}}]}))
     assert g.give("planes", B({"now": NOW * 1000, "ac": [{"hex": "ae1", "flight": "RCH1 ", "t": "C17", "lat": 50, "lon": 8, "track": 90, "alt_baro": 31000, "gs": 440, "seen_pos": 1}, {"hex": "ae2"}, {"hex": "ae3", "lat": 1, "lon": 1, "alt_baro": "ground"}]}))
     assert g.give("prices:CL=F", B({"chart": {"result": [{"meta": {"regularMarketPrice": 70.0, "chartPreviousClose": 69.0, "regularMarketTime": NOW}}]}}))
-    rows = [{"attributes": {"date": f"{y}-12-{d:02d}", "portid": "chokepoint6", "n_tanker": n, "n_total": 2 * n}} for y, n in ((2026, 5), (2025, 20)) for d in range(15, 25)]
+    rows = [{"attributes": {"date": f"{y}-12-{d:02d}", "portname": "Strait of Hormuz", "n_tanker": n, "n_total": 2 * n, "n_container": 1, "n_dry_bulk": 2}} for y, n in ((2026, 5), (2025, 20)) for d in range(15, 25)]
     assert g.give("straits", B({"features": rows}))
     d = g.page()
     assert [(n["place"], n["kind"], n["area"]) for n in d["news"]] == [("Novorossiysk", "energy", False)] and d["news"][0]["title"].endswith("& port")
     assert len(d["planes"]) == 1 and d["quakes"][0]["mag"] == 5.1 and d["prices"][0] == {"name": "WTI", "price": 70.0, "change": 1.45, "t": NOW}
-    assert d["straits"] == [{"name": "Hormuz", "lat": 26.57, "lon": 56.25, "tankers": 5.0, "ships": 10.0, "day": "2026-12-24", "year": -75}]
+    assert d["straits"] == [{"name": "Hormuz", "lat": 26.57, "lon": 56.25, "tankers": 5.0, "ships": 10.0, "container": 1.0, "bulk": 2.0, "day": "2026-12-24", "year": -75}]
 
 
 def zipped(text):
@@ -172,3 +173,78 @@ def test_page_and_phone(tmp_path, monkeypatch):
     names = [x[0] for x in json.loads(e.globe_due())]
     assert "hormuz" in names and "gdelt" not in names
     assert e.globe_give("hormuz", B([track()])) and len(json.loads(asyncio.run(e.request("GET", "/api/globe"))[2])["ships"]) == 1
+
+
+# ---- 1.59.0: the second set of feeds ----
+from backend import globe_feeds as gf
+
+
+def test_natural_events_and_which_agency_wins(g):
+    assert g.give("eonet", B({"events": [{"id": "E1", "title": "Tropical Storm Test", "link": "https://x.test", "categories": [{"id": "severeStorms"}], "sources": [{"id": "JTWC", "url": "https://x.test/j"}], "geometry": [{"date": ISO(90000), "type": "Point", "coordinates": [130.0, 15.0], "magnitudeValue": 45, "magnitudeUnit": "kts"}, {"date": ISO(3600), "type": "Point", "coordinates": [129.0, 16.0], "magnitudeValue": 60, "magnitudeUnit": "kts"}]},
+        {"id": "E2", "title": "Test Prescribed Fire", "categories": [{"id": "wildfires"}], "geometry": [{"date": ISO(), "type": "Point", "coordinates": [1, 2]}]}]}))
+    assert g.give("gdacs", B({"features": [{"geometry": {"type": "Point", "coordinates": [129.2, 16.1]}, "properties": {"eventtype": "TC", "eventid": 9, "name": "Tropical Cyclone TEST", "alertlevel": "Orange", "datemodified": "2027-01-02T03:00:00", "url": {"report": "https://g.test"}}},
+        {"geometry": {"type": "Point", "coordinates": [0, 50]}, "properties": {"eventtype": "EQ", "eventid": 8}}]}))
+    e = g.page()["events"]
+    assert [(x["layer"], x["source"], x["alert"]) for x in e] == [("storms", "GDACS", "Orange")]                       # one storm, two agencies: the one with a level; no prescribed burns, quakes come from USGS
+    assert g.give("nhc", B({"activeStorms": []})) and not g.give("nhc", b"<html>")
+
+
+def test_warnings_airspace_and_volcanoes_are_read():
+    poly = {"type": "Polygon", "coordinates": [[[-100, 40], [-98, 40], [-98, 42], [-100, 42]]]}
+    w = gf.read_nws(json.dumps({"features": [{"properties": {"id": "a", "event": "Tornado Warning", "areaDesc": "Test", "severity": "Extreme", "sent": ISO()}, "geometry": poly}, {"properties": {"id": "b", "event": "X", "severity": "Severe", "sent": ISO()}, "geometry": None}]}), NOW)
+    assert len(w) == 1 and w[0]["alert"] == "Red" and (w[0]["lat"], w[0]["lon"]) == (41, -99) and w[0]["status"] == "live"
+    f = gf.read_tfr(json.dumps({"features": [{"properties": {"NOTAM_KEY": "1/1", "TITLE": "Test", "LAST_MODIFICATION_DATETIME": "202701020400"}, "geometry": poly}] * 2}), NOW)
+    assert len(f) == 1 and f[0]["t"] == NOW - 3600
+    t = gf.read_tsunami(f"<feed xmlns:geo='x'><entry><title>10 miles S of Test</title><updated>{ISO(60)}</updated><geo:lat>54</geo:lat><geo:long>-160</geo:long><id>u</id><summary><b>Category:</b> Warning</summary></entry></feed>", NOW)
+    assert t[0]["alert"] == "Red" and gf.read_tsunami("<feed></feed>", NOW) == []
+    v = gf.read_volcano("<rss xmlns:georss='x'><item><title>Test (Japan)</title><pubDate>Thu, 31 Dec 2026 10:00:00 GMT</pubDate><georss:point>35.1 139.2</georss:point><description>x</description></item></rss>", NOW)
+    assert (v[0]["lat"], v[0]["lon"]) == (35.1, 139.2)
+
+
+def test_ship_attacks_read_the_shared_text_list():
+    j = {"t": {"c": ["id", "type", "vessel_type", "place", "lat", "lon", "ts", "fire", "text"], "k": [1, 2, 3, 8], "r": [[7, 0, 1, 2, 26.0, 56.0, NOW - 86400, 1, 3], [8, 0, 1, 2, 0, 0, NOW, 0, 3], [9, 0, 1, 2, 26.0, 56.0, NOW - 200 * 86400, 0, 3]]}, "s": ["Attack", "Tanker", "Off Test", "A long text"]}
+    e = gf.read_ukmto(json.dumps(j), NOW)
+    assert len(e) == 1 and e[0]["title"] == "Attack: Off Test" and e[0]["info"] == "A long text" and e[0]["size"] == "fire" and e[0]["status"] == "reported"
+
+
+def test_fleet_report_pins_harbors_and_seas():
+    body = "&lt;p class=&quot;wp-caption-text&quot;&gt;USS Gerald R. Ford (CVN-78) in the Red Sea. US Navy photo&lt;/p&gt;".replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", '"') + "<h2>In Japan</h2><p>USS <em>George Washington</em> (CVN-73) is in port in Yokosuka.</p><h2>In the Arabian Sea</h2><p>The carrier USS <em>Theodore Roosevelt</em> (CVN-71) is operating in the Arabian Sea.</p><p>Carrier Air Wing 11, aboard USS <em>Theodore Roosevelt</em> (CVN-71), homeported at Naval Station Norfolk.</p>"
+    r = gf.read_usni(f"<rss><item><title>Tracker: Test</title><link>https://u.test</link><pubDate>Mon, 28 Dec 2026 18:00:00 GMT</pubDate><content:encoded><![CDATA[{body}]]></content:encoded></item></rss>", NOW)
+    d = {x["id"]: x for x in r}
+    assert set(d) == {"fleet:CVN-73", "fleet:CVN-71"} and d["fleet:CVN-73"]["lat"] == 35.29 and not d["fleet:CVN-73"]["rough"] and abs(d["fleet:CVN-71"]["lat"] - 16) < 1 and d["fleet:CVN-71"]["rough"] and d["fleet:CVN-71"]["place"] == "Arabian Sea"
+
+
+def test_subjects_and_conflict_zones():
+    assert gf.tags("Drone attack closes airspace near border clash") == ["missiles", "borders", "airnews"] and gf.tags("Apple posts record profit") == [] and gf.tags("China starts military drills around Taiwan") == ["drills"]
+    n = lambda i, lat: {"title": f"Story number {i}", "kind": "conflict", "area": False, "lat": lat, "lon": 36.0, "place": "P", "t": NOW, "tags": []}
+    z = gf.zones([n(i, 48 + i * .2) for i in range(6)] + [n(9, 10.0)] + [dict(n(1, 20.0)) for _ in range(9)])              # a story repeated nine times is one story
+    assert len(z) == 1 and z[0]["n"] == 6 and 48 < z[0]["lat"] < 49.5
+
+
+def test_trails_are_sent_only_now_and_then_and_planes_get_one(g):
+    for i in range(4):
+        g.t[0] += 120
+        g.give("planes", B({"now": g.t[0] * 1000, "ac": [{"hex": "ae1", "flight": "T", "lat": 50 + i * .2, "lon": 8, "alt_baro": 31000, "gs": 440, "seen_pos": 1}]}))
+    d = g.page()
+    assert len(d["flown"]["ae1"]) == 4 and "trails" not in g.page(had=g.t[0] - 10) and "trails" in g.page(had=g.t[0] - 130)
+
+
+def test_pipeline_file_is_kept_and_made_from_real_shapes(tmp_path, monkeypatch):
+    from phone import globe_job as j
+    f = [{"properties": {"name": "Test Pipeline", "status-legend": "operating", "areas": "Norway", "owner": "X"}, "geometry": {"type": "LineString", "coordinates": [[5, 60], [6, 61], [7, 62]]}}, {"properties": {"name": "Old", "status-legend": "retired"}, "geometry": {"type": "LineString", "coordinates": [[5, 60], [6, 61]]}},
+         {"properties": {"name": "LNG", "tracker-custom": "GGIT-export", "status": "operating", "capacity": "5"}, "geometry": {"type": "Point", "coordinates": [5, 60]}}]
+    assert j.pipes(f)[0][0] == "Test Pipeline" and len(j.pipes(f)) == 1 and j.pipes(f)[0][2][:2] == [500, 6000]
+    monkeypatch.setattr(j, "get", lambda u, tries=3: {"features": []})
+    old, out = tmp_path / "old.json", tmp_path / "new.json"
+    old.write_text(json.dumps({"oil": [["a", "b", [1, 2, 3, 4]]], "made": {"oil": "GEM"}}))
+    monkeypatch.setattr(j.sys, "argv", ["x", str(out), str(old)])
+    assert j.main() == 0 and json.loads(out.read_text())["oil"][0][0] == "a"                                                      # an empty answer never replaces good data
+
+
+def test_reference_files_are_complete():
+    from pathlib import Path
+    v = Path(__file__).parents[1] / "frontend" / "vendor"
+    r, d = json.loads((v / "globe-ref.json").read_text("utf-8")), json.loads((v / "globe-detail.json").read_text("utf-8"))
+    for k in ("refinery", "nuclear", "power", "spr", "platform", "lng", "port", "base", "exchange", "cbank", "center", "hub", "vault", "goldres", "mineral"):
+        assert r[k] and all(len(x) >= 5 and -90 <= x[1] <= 90 and -180 <= x[2] <= 180 for x in r[k]), k
+    assert r["routes"] and r["corridors"] and r["lanes"]["major"] and len(d["states"]) > 5000 and len(d["cities"]) > 7000 and any(x[0] == "Texas" for x in d["stateNames"])

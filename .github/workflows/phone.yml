@@ -34,6 +34,11 @@ jobs:
           curl -fsS -m 30 -o prev.json https://a01henrygm.github.io/nq-es-options/companies.json || true
           python phone/companies_job.py site/companies.json prev.json || { [ -s prev.json ] && cp prev.json site/companies.json; } || cp phone/companies_first.json site/companies.json
           ls -l site/companies.json || true
+      - name: Pipelines, LNG, nuclear plants and ports for the Globe (a failure keeps the last good file)
+        run: |
+          curl -fsS -m 60 -o prevglobe.json https://a01henrygm.github.io/nq-es-options/globe-infra.json || true
+          python phone/globe_job.py site/globe-infra.json prevglobe.json || { [ -s prevglobe.json ] && cp prevglobe.json site/globe-infra.json; } || true
+          ls -l site/globe-infra.json || true
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
